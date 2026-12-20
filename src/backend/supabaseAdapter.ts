@@ -7,6 +7,7 @@
  * must never reach the browser.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { purgeLegacyAuthTokens, sessionAuthStorage } from "./sessionAuthStorage";
 import type {
   AdminOverview,
   Backend,
@@ -26,6 +27,17 @@ import type {
   VivaAttempt,
 } from "./types";
 
+/** The only tables an administrator can change content status on. */
+const CONTENT_TABLES = new Map<string, string>([
+  ["subject", "subjects"],
+  ["topic", "topics"],
+  ["experiment", "experiments"],
+  ["simulation", "simulations"],
+  ["viva_question", "viva_questions"],
+  ["reference", "references"],
+  ["clinical_case", "clinical_cases"],
+]);
+
 export interface SupabaseBackend extends Backend {
   readonly client: SupabaseClient;
 }
@@ -34,8 +46,14 @@ export function createSupabaseBackend(
   url: string,
   anonKey: string
 ): SupabaseBackend {
+  // Session tokens live in sessionStorage, not localStorage (see sessionAuthStorage.ts).
+  purgeLegacyAuthTokens();
   const client = createClient(url, anonKey, {
-    auth: { persistSession: true, autoRefreshToken: true },
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      storage: sessionAuthStorage,
+    },
   });
 
   return {
@@ -552,7 +570,9 @@ export function createSupabaseBackend(
     },
 
     async setContentStatus(actorId, entityId, entityType, status) {
-      const table = entityType === "viva_question" ? "viva_questions" : `${entityType}s`;
+      // Explicit allow-list. Unknown entity types are rejected, never turned into a table name.
+      const table = CONTENT_TABLES.get(entityType);
+      if (!table) throw new Error(`Unsupported content type: ${String(entityType)}`);
       const { error } = await client
         .from(table)
         .update({ content_status: status })

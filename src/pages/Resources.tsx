@@ -10,6 +10,7 @@ import {
 } from "../data/references";
 import { recordEvent } from "../progress/store";
 import Reveal from "../components/Reveal";
+import { safeExternalUrl } from "@/utils/safeUrl";
 
 const STATUS_COLOUR: Record<string, string> = {
   IP_OFFICIAL: "#17B47C",
@@ -102,9 +103,9 @@ function ReferenceCard({ reference }: { reference: Reference }) {
       </div>
 
       <div className="mt-auto pt-5">
-        {reference.url ? (
+        {safeExternalUrl(reference.url) ? (
           <a
-            href={reference.url}
+            href={safeExternalUrl(reference.url) ?? undefined}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() =>

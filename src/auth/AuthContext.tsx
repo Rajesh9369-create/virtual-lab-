@@ -14,6 +14,7 @@ interface AuthState {
   loading: boolean;
   /** True only when a real, persisted database is connected. */
   isRealDatabase: boolean;
+  backendUnavailable: boolean;
   backendLabel: string;
   backendWarning?: string;
   isAdmin: boolean;
@@ -72,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profile,
     loading,
     isRealDatabase: backendStatus.isRealDatabase,
+    backendUnavailable: backendStatus.kind === "unavailable",
     backendLabel: backendStatus.label,
     backendWarning: backendStatus.warning,
     isAdmin: profile?.role === "ADMIN",

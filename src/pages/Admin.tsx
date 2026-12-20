@@ -60,7 +60,7 @@ function EmptyState({ message }: { message: string }) {
 }
 
 export default function Admin() {
-  const { userId, profile, isAdmin, loading, isRealDatabase, backendWarning } =
+  const { userId, profile, isAdmin, loading, isRealDatabase, backendWarning, backendUnavailable } =
     useAuth();
   const [section, setSection] = useState<Section>("OVERVIEW");
   const [overview, setOverview] = useState<AdminOverview | null>(null);
@@ -191,7 +191,7 @@ export default function Admin() {
               className="font-mono text-[8.5px] uppercase tracking-[0.18em]"
               style={{ color: isRealDatabase ? "#17B47C" : "#C94B12" }}
             >
-              {isRealDatabase ? "Connected to Supabase PostgreSQL" : "Development mode — no database connected"}
+              {isRealDatabase ? "Connected to Supabase PostgreSQL" : backendUnavailable ? "Backend not configured" : "Development mode — no database connected"}
             </p>
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-smoke">
               {backendWarning ??

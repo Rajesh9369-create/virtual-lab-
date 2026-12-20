@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 
 export default function SignIn() {
-  const { signIn, signUp, signOut, userId, profile, isRealDatabase, backendWarning } =
+  const { signIn, signUp, signOut, userId, profile, isRealDatabase, backendWarning, backendUnavailable } =
     useAuth();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
@@ -143,7 +143,7 @@ export default function SignIn() {
             className="font-mono text-[8.5px] uppercase tracking-[0.18em]"
             style={{ color: isRealDatabase ? "#17B47C" : "#C94B12" }}
           >
-            {isRealDatabase ? "Connected to Supabase" : "Development mode"}
+            {isRealDatabase ? "Connected to Supabase" : backendUnavailable ? "Backend not configured" : "Development mode"}
           </p>
           <p className="mt-1.5 text-[12px] leading-relaxed text-smoke">
             {backendWarning ??

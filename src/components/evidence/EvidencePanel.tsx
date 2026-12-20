@@ -10,6 +10,7 @@ import {
   type SourceConflict,
 } from "../../data/references";
 import { recordEvent } from "../../progress/store";
+import { safeExternalUrl } from "@/utils/safeUrl";
 
 /* ------------------------------------------------------------- Styling */
 
@@ -285,9 +286,9 @@ function ReferenceCard({
         <HierarchyBar sourceType={reference.sourceType} p={p} />
       </div>
 
-      {reference.url ? (
+      {safeExternalUrl(reference.url) ? (
         <a
-          href={reference.url}
+          href={safeExternalUrl(reference.url) ?? undefined}
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => onOpen(reference)}

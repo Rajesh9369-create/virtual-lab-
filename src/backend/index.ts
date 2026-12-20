@@ -1,23 +1,26 @@
 /**
  * BACKEND LAYER — adapter selection
  * ---------------------------------
- * Two adapters implement one interface:
+ * Three adapters implement one interface (see mode.ts for the rules):
  *
- *   SupabaseBackend  — the REAL production database (Supabase Auth +
- *                      PostgreSQL + Row Level Security). Active only when
- *                      VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are set.
+ *   SupabaseBackend   The real backend (Supabase Auth + PostgreSQL + RLS).
+ *                     Used when VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
+ *                     are present and valid.
  *
- *   DevBackend       — an in-memory development adapter used when no real
- *                      backend is configured. It is NOT a database and is
- *                      NOT production-ready. Data does not survive a reload.
+ *   DevBackend        In-memory development adapter. Used under the Vite dev
+ *                     server, or in a production build only when explicitly
+ *                     built with VITE_DEMO_MODE=true. It is NOT a database.
  *
- * The selection is explicit and surfaced in the UI so nobody can mistake
- * development mode for a connected production database.
+ *   UnavailableBackend Production build without configuration. Fails closed.
+ *
+ * Only public values appear here (URL and anon key). Service-role keys and
+ * database passwords must never be placed in any VITE_ variable.
  */
-import type { SupabaseBackend } from "./supabaseAdapter";
-import type { DevBackend } from "./devAdapter";
+import type { Backend } from "./types";
+import { createUnavailableBackend, BACKEND_UNAVAILABLE_MESSAGE } from "./unavailableAdapter";
+import { resolveBackendMode, type BackendMode } from "./mode";
 
-export type BackendKind = "supabase" | "dev";
+export type BackendKind = "supabase" | "dev" | "unavailable";
 
 export interface BackendStatus {
   kind: BackendKind;
@@ -25,44 +28,60 @@ export interface BackendStatus {
   isRealDatabase: boolean;
   /** Human-readable label for the UI. */
   label: string;
-  /** Shown when development mode is active. */
+  /** Shown when the backend is not the real database. */
   warning?: string;
 }
 
-const env = (import.meta as unknown as { env?: Record<string, string> }).env ?? {};
+const env = (import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env ?? {};
 
-export const SUPABASE_URL = env.VITE_SUPABASE_URL ?? "";
-export const SUPABASE_ANON_KEY = env.VITE_SUPABASE_ANON_KEY ?? "";
+export const SUPABASE_URL = String(env.VITE_SUPABASE_URL ?? "");
+export const SUPABASE_ANON_KEY = String(env.VITE_SUPABASE_ANON_KEY ?? "");
 
-/** True only when real credentials are present in the environment. */
-export const isSupabaseConfigured =
-  SUPABASE_URL.length > 0 && SUPABASE_ANON_KEY.length > 0;
+export const backendMode: BackendMode = resolveBackendMode({
+  supabaseUrl: SUPABASE_URL,
+  supabaseAnonKey: SUPABASE_ANON_KEY,
+  isDevServer: env.DEV === true,
+  demoModeFlag: typeof env.VITE_DEMO_MODE === "string" ? env.VITE_DEMO_MODE : undefined,
+});
 
-export const backendStatus: BackendStatus = isSupabaseConfigured
-  ? {
-      kind: "supabase",
-      isRealDatabase: true,
-      label: "Supabase PostgreSQL",
-    }
-  : {
-      kind: "dev",
-      isRealDatabase: false,
-      label: "Development mode — no database connected",
-      warning:
-        "No Supabase credentials are configured, so this session uses an in-memory development adapter. Nothing is persisted and this is not a production database.",
-    };
+/** True only when a valid Supabase URL and anon key are present. */
+export const isSupabaseConfigured = backendMode === "supabase";
 
-let instance: SupabaseBackend | DevBackend | null = null;
+export const backendStatus: BackendStatus =
+  backendMode === "supabase"
+    ? {
+        kind: "supabase",
+        isRealDatabase: true,
+        label: "Supabase PostgreSQL",
+      }
+    : backendMode === "dev"
+      ? {
+          kind: "dev",
+          isRealDatabase: false,
+          label: "Development mode — no database connected",
+          warning:
+            "No Supabase credentials are configured, so this session uses an in-memory development adapter. Nothing is persisted and this is not a production database.",
+        }
+      : {
+          kind: "unavailable",
+          isRealDatabase: false,
+          label: "Backend not configured",
+          warning: BACKEND_UNAVAILABLE_MESSAGE,
+        };
 
-export async function getBackend(): Promise<SupabaseBackend | DevBackend> {
+let instance: Backend | null = null;
+
+export async function getBackend(): Promise<Backend> {
   if (instance) return instance;
 
-  if (isSupabaseConfigured) {
+  if (backendMode === "supabase") {
     const { createSupabaseBackend } = await import("./supabaseAdapter");
     instance = createSupabaseBackend(SUPABASE_URL, SUPABASE_ANON_KEY);
-  } else {
+  } else if (backendMode === "dev") {
     const { createDevBackend } = await import("./devAdapter");
     instance = createDevBackend();
+  } else {
+    instance = createUnavailableBackend();
   }
 
   return instance;
