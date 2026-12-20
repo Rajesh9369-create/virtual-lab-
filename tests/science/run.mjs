@@ -13,7 +13,7 @@ if (!existsSync(esbuild)) {
   process.exit(1);
 }
 const dir = mkdtempSync(join(tmpdir(), "science-tests-"));
-const suites = ["dose-response", "titration"];
+const suites = ["dose-response", "titration", "dilution"];
 for (const suite of suites) {
 const out = join(dir, `${suite}.mjs`);
 execFileSync(

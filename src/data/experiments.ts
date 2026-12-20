@@ -695,8 +695,10 @@ export const DILUTION_EXPERIMENT: Experiment = {
       stockConcentration: 1,
       stockConcentrationUnit: "mol/L",
       targetConcentration: { min: 0.05, max: 0.5, step: 0.01, initial: 0.1, unit: "mol/L", label: "Target concentration" },
-      targetVolume: { min: 50, max: 250, step: 5, initial: 100, unit: "mL", label: "Final volume" },
-      flaskVolume: 250,
+      targetVolume: { min: 50, max: 250, step: 50, initial: 100, unit: "mL", label: "Final volume" },
+      vesselVolumes: [50, 100, 250],
+      aliquotRange: { min: 1, max: 50, step: 0.5, initial: 5, unit: "mL", label: "Stock aliquot" },
+      stockBottleVolume: 500,
     },
   },
 
@@ -772,18 +774,18 @@ export const DILUTION_EXPERIMENT: Experiment = {
 
   calculations: [
     {
-      id: "calc-dil-achieved",
-      label: "Concentration achieved",
-      formulaKey: "dilution-achieved-concentration",
-      expression: "C2 = C1 × V1 ÷ V2",
+      id: "calc-dil-aliquot",
+      label: "Aliquot to transfer",
+      formulaKey: "dilution-aliquot",
+      expression: "V₁ = C₂ × V₂ ÷ C₁",
       inputs: [
-        { id: "in-dilution-stock", label: "Stock concentration", unit: "mol/L", defaultValue: 1, required: true },
-        { id: "in-dilution-transferred", label: "Aliquot transferred", unit: "mL", fromObservationId: "obs-dil-aliquot", required: true },
+        { id: "in-dilution-target", label: "Target concentration", unit: "mol/L", fromObservationId: "obs-dil-target", required: true },
         { id: "in-dilution-final", label: "Final volume", unit: "mL", fromObservationId: "obs-dil-volume", required: true },
+        { id: "in-dilution-stock", label: "Stock concentration", unit: "mol/L", defaultValue: 1, required: true },
       ],
-      output: { label: "Concentration achieved", unit: "mol/L", figures: 4 },
+      output: { label: "Aliquot to transfer", unit: "mL", figures: 4 },
       status: "AVAILABLE",
-      source: { status: "NON_IP_EDUCATIONAL", note: "Conservation of solute on dilution." },
+      source: { status: "NON_IP_EDUCATIONAL", note: "Conservation of solute on dilution (C₁V₁ = C₂V₂). Simulation parameters are educational." },
     },
   ],
 

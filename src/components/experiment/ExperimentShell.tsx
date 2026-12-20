@@ -21,7 +21,13 @@ import {
 } from "../../engine/titration";
 import { themeFor } from "../../engine/theme";
 import { pkActions, PK_KEYS } from "../../engine/pharmacokinetics";
-import { dilutionActions } from "../../engine/dilution";
+import {
+  assessDilution,
+  deriveDilution,
+  dilutionActions,
+  dilutionStateFrom,
+  type DilutionAssessment,
+} from "../../engine/dilution";
 import { recordDoseResponse } from "../../engine/pharmacology";
 import {
   PKD_KEYS,
@@ -35,6 +41,8 @@ import ClinicalLab from "../simulation/ClinicalLab";
 import ActivityRunner from "../clinical/ActivityRunner";
 import { ACTIVITY_BY_EXPERIMENT_ID } from "../../data/clinicalActivities";
 import DilutionLab from "./lab/DilutionLab";
+import DilutionCalculate, { STUDENT_ALIQUOT_ID } from "./dilution/DilutionCalculate";
+import DilutionResult from "./dilution/DilutionResult";
 import { LabCalculate, LabInterpret, LabObserve, LabResult } from "./lab/StagePanels";
 import VivaEngine from "../viva/VivaEngine";
 import { vivaBankFor } from "../../data/viva";
@@ -410,6 +418,24 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
     };
   }, [titration, experiment.calculations, calcValues]);
 
+  /* Dilution: the learner's typed aliquot is assessed against an independent reference
+     derived from the target only. The automatic working is never the answer. */
+  const dilutionAssessment = useMemo((): DilutionAssessment | null => {
+    if (!dilution) return null;
+    const dstate = dilutionStateFrom(dilution, state.values, state.flags);
+    const derived = deriveDilution(dilution, dstate);
+    return assessDilution(
+      dilution,
+      { targetConcentration: dstate.targetConcentration, finalVolume: dstate.targetVolume },
+      calcValues[STUDENT_ALIQUOT_ID] ?? "",
+      {
+        transferred: dstate.transferred,
+        madeUp: dstate.madeUpToVolume,
+        achievedConcentration: derived.achievedConcentration,
+      }
+    );
+  }, [dilution, state.values, state.flags, calcValues]);
+
   /* Latest simulation values for interactions. The interaction callback is not re-created
      * on every slider move, so it reads values through this ref to avoid stale parameters. */
   const drValuesRef = useRef(state.values);
@@ -418,6 +444,10 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
      never be taken from a stale closure after a burette move. */
   const titrationStateRef = useRef(state);
   titrationStateRef.current = state;
+  /* Dilution reads the latest state the same way: a stale `values` or `flags` object
+     from an earlier render must never decide what a recorded reading contains. */
+  const dilutionStateRef = useRef(state);
+  dilutionStateRef.current = state;
 
   /* One place defines what every interaction type does. */
   const runInteraction = useCallback(
@@ -539,13 +569,9 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
         return;
       }
 
-      /* Dilution: sliders set the target or the aliquot. */
+      /* Dilution defers all rules to the pure dilution model, on the latest state. */
       if (dilution) {
-        if (interaction.id === "dilution-param" && value !== undefined) {
-          dispatch({ type: "SET_VALUE", key: interaction.targetId, value });
-          return;
-        }
-        dilutionActions(interaction, value, state, dilution).forEach(dispatch);
+        dilutionActions(interaction, value, dilutionStateRef.current, dilution).forEach(dispatch);
         return;
       }
 
@@ -626,7 +652,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
         }
       }
     },
-    [state.completedActions, state.fillLevels]
+    [state.completedActions, state.fillLevels, dilution]
   );
 
   const handleSelectObject = useCallback(
@@ -1055,7 +1081,17 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           ))}
 
         {stage === "calculate" &&
-          (titration ? (
+          (dilution ? (
+            <DilutionCalculate
+              experiment={experiment}
+              model={dilution}
+              state={state}
+              values={calcValues}
+              onChange={(id, value) =>
+                setCalcValues((prev) => ({ ...prev, [id]: value }))
+              }
+            />
+          ) : titration ? (
             <TitrationCalculate
               experiment={experiment}
               state={state}
@@ -1108,6 +1144,36 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
               window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
             }}
             />
+          ) : dilution && dilutionAssessment ? (
+            <>
+              <DilutionResult
+                experiment={experiment}
+                model={dilution}
+                state={state}
+                assessment={dilutionAssessment}
+              />
+              <LabResult
+                experiment={experiment}
+                state={state}
+                theme={theme}
+                calculated={[
+                  {
+                    label: "Your aliquot (typed, assessed)",
+                    value:
+                      dilutionAssessment.studentAliquot !== null
+                        ? `${dilutionAssessment.studentAliquot} mL`
+                        : "—",
+                  },
+                ]}
+                onStartViva={() => {
+                  setStage("viva");
+                  const reduce = window.matchMedia(
+                    "(prefers-reduced-motion: reduce)"
+                  ).matches;
+                  window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+                }}
+              />
+            </>
           ) : immersiveLab ? (
             <LabResult
               experiment={experiment}

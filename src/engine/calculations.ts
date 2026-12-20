@@ -80,14 +80,16 @@ const FORMULAS: Record<string, FormulaFn> = {
   /**
    * C2 = C1 · V1 / V2 — conservation of solute on dilution.
    */
-  "dilution-achieved-concentration": (v) => {
-    const c1 = v["in-dilution-stock"];
-    const v1 = v["in-dilution-transferred"];
+  /**
+   * V₁ = C₂ × V₂ ÷ C₁ — conservation of solute on dilution. The student's own
+   * aliquot is checked against this reference; it is never a credited automatic value.
+   */
+  "dilution-aliquot": (v) => {
+    const c2 = v["in-dilution-target"];
     const v2 = v["in-dilution-final"];
-    if (c1 === undefined || v1 === undefined || v2 === undefined || v2 === 0) {
-      return null;
-    }
-    return toSignificantFigures((c1 * v1) / v2, 4);
+    const c1 = v["in-dilution-stock"];
+    if (c2 === undefined || v2 === undefined || c1 === undefined || c1 <= 0) return null;
+    return toSignificantFigures((c2 * v2) / c1, 4);
   },
 
   /**

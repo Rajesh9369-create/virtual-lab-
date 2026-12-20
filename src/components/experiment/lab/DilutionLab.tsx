@@ -10,8 +10,10 @@ import type { ExperimentTheme } from "../../../engine/theme";
 import { deriveProcedure } from "../../../engine/procedure";
 import {
   DILUTION_KEYS,
+  DILUTION_TOLERANCE,
   deriveDilution,
   dilutionStateFrom,
+  maxTargetConcentration,
 } from "../../../engine/dilution";
 import { anim, useFitScale } from "./anim";
 import { GlassObject, LabEnvironment } from "./LabScene";
@@ -86,6 +88,19 @@ export default function DilutionLab({
     [experiment]
   );
 
+  /* Once a step is recorded, its quantities are locked for this attempt. A reset
+     is the only way to change them, so readings cannot be mixed silently. */
+  const targetLocked = state.completedActions.includes("dil-confirm-target");
+  const aliquotLocked = state.flags[DILUTION_KEYS.transferredConfirmed] === true;
+  const maxConcentration = maxTargetConcentration(model, dstate.targetVolume);
+  const vesselIndex = Math.max(0, model.vesselVolumes.indexOf(dstate.targetVolume));
+  const nameOf = (item: BenchItem) =>
+    item.id === "app-flask" ? `Volumetric flask ${dstate.targetVolume} mL` : item.name;
+  const noteOf = (item: BenchItem) =>
+    item.id === "app-stock"
+      ? `${derived.stockRemainingVolume.toFixed(0)} of ${model.stockBottleVolume} mL left (simulation)`
+      : item.note;
+
   const primaryInteraction = procedure.allowedInteractions.find(
     (i) => !state.completedActions.includes(i.id)
   );
@@ -93,9 +108,9 @@ export default function DilutionLab({
   const stepIndex = procedure.currentStepIndex;
   const totalSteps = experiment.steps.length;
 
-  const aliquotValue =
-    state.values[DILUTION_KEYS.transferred] ??
-    3; /* C2V2/C1 = 0.1 × 100 / 1 = 10 mL */
+  /* The aliquot is shown only once the learner has set it. No default is displayed. */
+  const aliquotSet = state.values[DILUTION_KEYS.transferred];
+  const aliquotValue = aliquotSet ?? model.aliquotRange.min;
   const aliquotInteraction = procedure.allowedInteractions.find(
     (i) => i.id === "dil-set-aliquot"
   );
@@ -279,7 +294,7 @@ export default function DilutionLab({
                     <button
                       type="button"
                       onClick={() => handleSelect(item)}
-                      aria-label={`${item.name} — ${item.note}. ${actionFor(item)}`}
+                      aria-label={`${nameOf(item)} — ${noteOf(item)}. ${actionFor(item)}`}
                       className={`absolute bottom-0 left-1/2 cursor-pointer rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
                         isWrong ? anim.shakeSoft : ""
                       } ${
@@ -315,13 +330,13 @@ export default function DilutionLab({
                         className="block text-[10.5px] font-medium"
                         style={{ color: theme.panel.text }}
                       >
-                        {item.name}
+                        {nameOf(item)}
                       </span>
                       <span
                         className="mt-0.5 block text-[8.5px]"
                         style={{ color: theme.panel.muted }}
                       >
-                        {isTarget ? procedure.requiredAction : item.note}
+                        {isTarget ? procedure.requiredAction : noteOf(item)}
                       </span>
                     </span>
 
@@ -531,13 +546,25 @@ export default function DilutionLab({
               {[
                 {
                   key: DILUTION_KEYS.targetConcentration,
-                  range: model.targetConcentration,
+                  label: model.targetConcentration.label,
+                  min: model.targetConcentration.min,
+                  max: maxConcentration,
+                  step: model.targetConcentration.step,
                   value: dstate.targetConcentration,
+                  display: dstate.targetConcentration.toFixed(2),
+                  unit: model.targetConcentration.unit,
+                  onValue: (v: number) => v,
                 },
                 {
                   key: DILUTION_KEYS.targetVolume,
-                  range: model.targetVolume,
-                  value: dstate.targetVolume,
+                  label: "Vessel (final volume)",
+                  min: 0,
+                  max: model.vesselVolumes.length - 1,
+                  step: 1,
+                  value: vesselIndex,
+                  display: `${dstate.targetVolume}`,
+                  unit: model.targetVolume.unit,
+                  onValue: (idx: number) => model.vesselVolumes[Math.round(idx)],
                 },
               ].map((s) => (
                 <div key={s.key}>
@@ -547,34 +574,35 @@ export default function DilutionLab({
                       className="text-[11.5px]"
                       style={{ color: theme.panel.muted }}
                     >
-                      {s.range.label}
+                      {s.label}
                     </label>
                     <span
                       className="font-mono text-[11.5px] tabular-nums"
                       style={{ color: theme.panel.text }}
                     >
-                      {s.value}
+                      {s.display} {s.unit}
                     </span>
                   </div>
                   <input
                     id={s.key}
                     type="range"
-                    min={s.range.min}
-                    max={s.range.max}
-                    step={s.range.step}
+                    min={s.min}
+                    max={s.max}
+                    step={s.step}
                     value={s.value}
+                    disabled={targetLocked}
                     onChange={(e) =>
                       onInteract(
                         {
                           id: "dilution-param",
                           type: "adjust",
                           targetId: s.key,
-                          label: s.range.label,
+                          label: s.label,
                         },
-                        Number(e.target.value)
+                        s.onValue(Number(e.target.value))
                       )
                     }
-                    className="mt-1.5 h-6 w-full cursor-pointer appearance-none rounded-full sm:h-2"
+                    className="mt-1.5 h-6 w-full cursor-pointer appearance-none rounded-full sm:h-2 disabled:cursor-not-allowed disabled:opacity-50"
                     style={{
                       background: "rgba(255,214,160,0.16)",
                       accentColor: theme.accent,
@@ -582,6 +610,15 @@ export default function DilutionLab({
                   />
                 </div>
               ))}
+              <p className="text-[10.5px] leading-snug" style={{ color: theme.panel.dim }}>
+                Vessels available: {model.vesselVolumes.join(", ")} mL. Each flask is
+                made up to its own mark. Highest preparable concentration for this
+                vessel: {maxConcentration.toFixed(2)} mol/L (pipette limit{" "}
+                {model.aliquotRange.max} mL).
+                {targetLocked
+                  ? " Target locked for this attempt — reset to change it."
+                  : ""}
+              </p>
             </div>
           </div>
 
@@ -624,7 +661,7 @@ export default function DilutionLab({
                   className="font-mono text-[19px] font-semibold tabular-nums"
                   style={{ color: theme.accent }}
                 >
-                  {aliquotValue.toFixed(1)}
+                  {aliquotSet !== undefined ? aliquotValue.toFixed(1) : "—"}
                   <span
                     className="ml-1 text-[9px]"
                     style={{ color: theme.panel.dim }}
@@ -636,10 +673,11 @@ export default function DilutionLab({
               <input
                 id="aliquot"
                 type="range"
-                min={aliquotInteraction.range?.min ?? 1}
-                max={aliquotInteraction.range?.max ?? 50}
-                step={aliquotInteraction.range?.step ?? 0.5}
+                min={aliquotInteraction.range?.min ?? model.aliquotRange.min}
+                max={aliquotInteraction.range?.max ?? model.aliquotRange.max}
+                step={aliquotInteraction.range?.step ?? model.aliquotRange.step}
                 value={aliquotValue}
+                disabled={aliquotLocked}
                 onChange={(e) =>
                   onInteract(aliquotInteraction, Number(e.target.value))
                 }
@@ -694,7 +732,7 @@ export default function DilutionLab({
                   }}
                 >
                   {derived.isCorrect
-                    ? "✓ On target"
+                    ? `✓ On target (educational tolerance ±${(DILUTION_TOLERANCE.fraction * 100).toFixed(0)}%, ${DILUTION_TOLERANCE.status})`
                     : `${(derived.deviationPercent ?? 0) > 0 ? "Too concentrated" : "Too dilute"} by ${Math.abs(
                         derived.deviationPercent ?? 0
                       ).toFixed(1)}%`}
