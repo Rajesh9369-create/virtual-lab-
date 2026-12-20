@@ -147,11 +147,25 @@ function StageRail({
   onSelect: (id: ExperimentStageId) => void;
 }) {
   const activeIndex = EXPERIMENT_STAGES.findIndex((s) => s.id === active);
+  const railRef = useRef<HTMLOListElement | null>(null);
+
+  /* Keep the current stage visible inside the rail. Scrolls only the rail, never the page. */
+  useEffect(() => {
+    const rail = railRef.current;
+    const current = rail?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!rail || !current) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const railBox = rail.getBoundingClientRect();
+    const btnBox = current.getBoundingClientRect();
+    const left = rail.scrollLeft + (btnBox.left - railBox.left) - (railBox.width - btnBox.width) / 2;
+    rail.scrollTo({ left: Math.max(0, left), behavior: reduce ? "auto" : "smooth" });
+  }, [active]);
 
   return (
     <div className="sticky top-[75px] z-40 border-y border-clay/70 bg-bone/85 backdrop-blur-xl">
-      <div className="container">
+      <div className="container relative">
         <ol
+          ref={railRef}
           className="-mx-1 flex gap-1 overflow-x-auto px-1 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-label="Experiment stages"
         >
@@ -167,7 +181,7 @@ function StageRail({
                   onClick={() => onSelect(stage.id)}
                   disabled={!isReached}
                   aria-current={isActive ? "step" : undefined}
-                  className={`group flex cursor-pointer items-center gap-2.5 rounded-full px-3 py-2 transition-colors duration-300 disabled:cursor-not-allowed ${
+                  className={`group flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-full px-3 py-2 transition-colors duration-300 disabled:cursor-not-allowed sm:min-h-0 ${
                     isActive ? "bg-ink" : "hover:bg-white/70"
                   }`}
                 >
@@ -202,6 +216,12 @@ function StageRail({
             );
           })}
         </ol>
+        {/* Scroll cue: a soft fade on the trailing edge while more stages sit off-screen. */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:hidden"
+          style={{ background: "linear-gradient(to left, rgba(244,240,236,0.95), rgba(244,240,236,0))" }}
+        />
       </div>
     </div>
   );

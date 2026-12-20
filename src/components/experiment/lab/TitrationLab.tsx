@@ -316,7 +316,7 @@ export default function TitrationLab({
             <div
               className={
                 portrait
-                  ? "absolute inset-x-0 bottom-[2%] flex items-end justify-center gap-2 px-2"
+                  ? "absolute inset-x-0 bottom-[15%] flex items-end justify-center gap-2 px-2"
                   : "absolute inset-x-0 bottom-[15%] flex items-end justify-end gap-4 px-[6%] sm:gap-6"
               }
             >
