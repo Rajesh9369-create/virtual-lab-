@@ -5,7 +5,7 @@
 --   Never run this file against a production or shared database.
 --   It uses synthetic accounts and rolls back every change it makes.
 --
--- Prerequisites: migrations 0001, 0002 and 0003 applied, and a Supabase-
+-- Prerequisites: migrations 0001 through 0004 applied, and a Supabase-
 -- compatible environment that provides the auth schema, auth.users,
 -- auth.uid(), and the anon / authenticated roles (a local Supabase stack).
 --
@@ -245,4 +245,131 @@ select pg_temp.expect('T4 failed profile creation aborts sign-up (no half-create
 rollback to savepoint t4;
 
 -- ---------------------------------------------------------------------
+-- ---------------------------------------------------------------------
+-- 6. Faculty privacy (migration 0004): access only to assigned students.
+--    Administrator access is preserved. All data is synthetic.
+-- ---------------------------------------------------------------------
+
+-- Explicit assignment: faculty F -> student A, recorded by administrator C.
+insert into faculty_assignments (faculty_user_id, student_user_id, assigned_by)
+  values ('33333333-3333-3333-3333-333333333333', '11111111-1111-1111-1111-111111111111', '44444444-4444-4444-4444-444444444444');
+
+-- Synthetic audit row, so the audit-denial check (F10) is meaningful on any database.
+insert into audit_logs (actor_id, action, entity_type, entity_id, details)
+  values ('44444444-4444-4444-4444-444444444444', 'synthetic_privacy_test', 'profile', 'synthetic', '{}');
+
+select pg_temp.expect('F0 precondition: audit_logs holds at least one row for the audit check',
+  (select count(*) > 0 from audit_logs));
+
+select pg_temp.expect('F1 faculty reads the profile of an ASSIGNED student',
+  (select ok and affected = 1 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from profiles where user_id = '11111111-1111-1111-1111-111111111111'$q$)));
+
+select pg_temp.expect('F2 faculty CANNOT read the profile of an UNASSIGNED student',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from profiles where user_id = '22222222-2222-2222-2222-222222222222'$q$)));
+
+select pg_temp.expect('F3 faculty reads learning attempts of an ASSIGNED student',
+  (select ok and affected >= 1 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from experiment_attempts where user_id = '11111111-1111-1111-1111-111111111111'$q$)));
+
+select pg_temp.expect('F4 faculty CANNOT read learning attempts of an UNASSIGNED student',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from experiment_attempts where user_id = '22222222-2222-2222-2222-222222222222'$q$)));
+
+select pg_temp.expect('F5 faculty CANNOT read the credit ledger of an UNASSIGNED student',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from credits_ledger where user_id = '22222222-2222-2222-2222-222222222222'$q$)));
+
+select pg_temp.expect('F6a faculty sees the credit balance of an ASSIGNED student',
+  (select ok and affected = 1 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from credit_balances where user_id = '11111111-1111-1111-1111-111111111111'$q$)));
+
+select pg_temp.expect('F6b faculty CANNOT see the credit balance of an UNASSIGNED student',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from credit_balances where user_id = '22222222-2222-2222-2222-222222222222'$q$)));
+
+select pg_temp.expect('F7 faculty CANNOT change an ASSIGNED student profile (0 rows)',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$update profiles set display_name = 'Tampered' where user_id = '11111111-1111-1111-1111-111111111111'$q$)));
+
+select pg_temp.expect('F8 faculty CANNOT insert a learning attempt for an ASSIGNED student',
+  (select not ok and state = '42501' from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$insert into experiment_attempts (user_id, experiment_id, experiment_version, attempt_number)
+       values ('11111111-1111-1111-1111-111111111111', 'exp-rls-synthetic', 1, 99)$q$)));
+
+select pg_temp.expect('F9 faculty CANNOT delete an ASSIGNED student learning attempt (0 rows)',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$delete from experiment_attempts where user_id = '11111111-1111-1111-1111-111111111111'$q$)));
+
+select pg_temp.expect('F10 faculty CANNOT read audit logs',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from audit_logs$q$)));
+
+select pg_temp.expect('F11 faculty CANNOT assign themselves to an UNASSIGNED student',
+  (select not ok and state = '42501' from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$insert into faculty_assignments (faculty_user_id, student_user_id) values ('33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222')$q$)));
+
+select pg_temp.expect('F12 faculty reads their OWN assignments',
+  (select ok and affected = 1 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from faculty_assignments where faculty_user_id = '33333333-3333-3333-3333-333333333333'$q$)));
+
+select pg_temp.expect('F13 student cannot see any faculty assignment',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '11111111-1111-1111-1111-111111111111',
+    $q$select 1 from faculty_assignments$q$)));
+
+do $$
+declare rejected boolean := false;
+begin
+  begin
+    insert into faculty_assignments (faculty_user_id, student_user_id)
+      values ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222');
+  exception when others then
+    rejected := true;
+  end;
+  perform pg_temp.expect('F14 assignment whose assignee is not FACULTY is rejected by the database', rejected);
+end $$;
+
+do $$
+declare rejected boolean := false;
+begin
+  begin
+    insert into faculty_assignments (faculty_user_id, student_user_id)
+      values ('33333333-3333-3333-3333-333333333333', '33333333-3333-3333-3333-333333333333');
+  exception when others then
+    rejected := true;
+  end;
+  perform pg_temp.expect('F15 an assignment of a user to themselves is rejected', rejected);
+end $$;
+
+-- Revocation takes effect immediately.
+delete from faculty_assignments where faculty_user_id = '33333333-3333-3333-3333-333333333333' and student_user_id = '11111111-1111-1111-1111-111111111111';
+
+select pg_temp.expect('F16 after revocation, faculty loses access to the former student',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from profiles where user_id = '11111111-1111-1111-1111-111111111111'$q$)));
+
+-- Administrator access is preserved.
+select pg_temp.expect('AD1 administrator reads an UNASSIGNED student profile',
+  (select ok and affected = 1 from pg_temp.try_as('authenticated', '44444444-4444-4444-4444-444444444444',
+    $q$select 1 from profiles where user_id = '22222222-2222-2222-2222-222222222222'$q$)));
+
+select pg_temp.expect('AD2 administrator reads an UNASSIGNED student learning attempt',
+  (select ok and affected >= 1 from pg_temp.try_as('authenticated', '44444444-4444-4444-4444-444444444444',
+    $q$select 1 from experiment_attempts where user_id = '22222222-2222-2222-2222-222222222222'$q$)));
+
+select pg_temp.expect('AD3 administrator reads an UNASSIGNED student credit ledger',
+  (select ok and affected >= 1 from pg_temp.try_as('authenticated', '44444444-4444-4444-4444-444444444444',
+    $q$select 1 from credits_ledger where user_id = '22222222-2222-2222-2222-222222222222'$q$)));
+
+select pg_temp.expect('AD4 administrator reads audit logs',
+  (select ok and affected >= 1 from pg_temp.try_as('authenticated', '44444444-4444-4444-4444-444444444444',
+    $q$select 1 from audit_logs$q$)));
+
+select pg_temp.expect('AD5 administrator can create an assignment for a FACULTY member',
+  (select ok from pg_temp.try_as('authenticated', '44444444-4444-4444-4444-444444444444',
+    $q$insert into faculty_assignments (faculty_user_id, student_user_id, assigned_by)
+       values ('33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222', '44444444-4444-4444-4444-444444444444')$q$)));
+
+
 rollback;
