@@ -220,7 +220,7 @@ export function TitrationResult({
             </span>
             <div>
               <p className="text-lg font-semibold tracking-[-0.015em]" style={{ color: "#EAF2FA" }}>
-                Experiment Complete
+                Result
               </p>
               <p className="font-mono text-[9.5px] uppercase tracking-[0.2em]" style={{ color: "rgba(214,232,246,0.5)" }}>
                 {experiment.title}

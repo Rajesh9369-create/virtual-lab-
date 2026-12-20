@@ -12,11 +12,14 @@ import {
   EMPTY_PROGRESS,
   type LearningEvent,
   type LearningEventType,
-  type MasteryRecord,
   type StudentProgress,
-  type VivaResultRecord,
 } from "./types";
-import type { MasteryStatus } from "../engine/viva";
+import type { VivaScore } from "../engine/viva";
+import {
+  applyProcedureCompleted,
+  applyVivaRun,
+  normaliseProgress,
+} from "./assessment";
 
 const STORAGE_KEY = "pvl.student-progress.v1";
 
@@ -24,17 +27,7 @@ function load(): StudentProgress {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return EMPTY_PROGRESS;
-    const parsed = JSON.parse(raw) as StudentProgress;
-    return {
-      events: Array.isArray(parsed.events) ? parsed.events : [],
-      mastery: parsed.mastery && typeof parsed.mastery === "object" ? parsed.mastery : {},
-      vivas: Array.isArray(parsed.vivas) ? parsed.vivas : [],
-      experimentStages:
-        parsed.experimentStages && typeof parsed.experimentStages === "object"
-          ? parsed.experimentStages
-          : {},
-      lastActivity: typeof parsed.lastActivity === "number" ? parsed.lastActivity : null,
-    };
+    return normaliseProgress(JSON.parse(raw));
   } catch {
     return EMPTY_PROGRESS;
   }
@@ -125,84 +118,21 @@ export function recordStage(experimentId: string, stage: string) {
 
 export interface RecordVivaInput {
   experimentId: string;
-  mastery: MasteryStatus;
-  accuracy: number;
-  correct: number;
-  total: number;
-  /** concept → correct on the question that tested it */
-  concepts: Record<string, boolean>;
+  /** Unique per viva run. A repeated save of the same run is ignored. */
+  runId: string;
+  score: VivaScore;
 }
 
-/** Store a completed viva and update every concept's mastery record. */
+/** Record a viva run. Complete runs become history and update concept
+ *  mastery; incomplete runs only update in-progress evidence. */
 export function recordViva(input: RecordVivaInput) {
-  const now = Date.now();
-  const viva: VivaResultRecord = {
-    experimentId: input.experimentId,
-    mastery: input.mastery,
-    accuracy: input.accuracy,
-    correct: input.correct,
-    total: input.total,
-    needsReview: Object.entries(input.concepts)
-      .filter(([, ok]) => !ok)
-      .map(([c]) => c),
-    timestamp: now,
-  };
+  commit(applyVivaRun(state, { ...input, now: Date.now() }));
+}
 
-  const mastery = { ...state.mastery };
-  for (const [conceptId, correct] of Object.entries(input.concepts)) {
-    const existing: MasteryRecord = mastery[conceptId] ?? {
-      conceptId,
-      status: "NEEDS REVIEW",
-      attempts: 0,
-      correctAnswers: 0,
-      lastUpdated: now,
-    };
-    const attempts = existing.attempts + 1;
-    const correctAnswers = existing.correctAnswers + (correct ? 1 : 0);
-    /* Mastery is deliberately conservative: it takes repeated success to
-       reach MASTERED, and one miss pulls a concept back down. */
-    const ratio = correctAnswers / attempts;
-    const status: MasteryStatus =
-      attempts < 2
-        ? correct
-          ? "UNDERSTOOD"
-          : "NEEDS REVIEW"
-        : ratio >= 0.9
-          ? "MASTERED"
-          : ratio >= 0.7
-            ? "UNDERSTOOD"
-            : ratio >= 0.5
-              ? "DEVELOPING"
-              : "NEEDS REVIEW";
-
-    mastery[conceptId] = {
-      conceptId,
-      status,
-      attempts,
-      correctAnswers,
-      lastUpdated: now,
-    };
-  }
-
-  const events = [
-    {
-      id: `${now}-viva`,
-      type: "vivaCompleted" as const,
-      timestamp: now,
-      experimentId: input.experimentId,
-      label: `Completed viva — ${input.accuracy.toFixed(0)}% accuracy`,
-      metadata: { mastery: input.mastery },
-    },
-    ...state.events,
-  ];
-
-  commit({
-    ...state,
-    vivas: [viva, ...state.vivas].slice(0, 80),
-    mastery,
-    events: events.slice(0, 400),
-    lastActivity: now,
-  });
+/** Mark that every required procedure step has been completed. */
+export function recordProcedureCompleted(experimentId: string) {
+  const next = applyProcedureCompleted(state, experimentId, Date.now());
+  if (next !== state) commit(next);
 }
 
 /** Clear everything (used by the student's own reset control). */

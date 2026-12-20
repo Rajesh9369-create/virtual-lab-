@@ -1,8 +1,9 @@
-import { useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import type { Experiment } from "../../engine/types";
 import type { ExperimentTheme } from "../../engine/theme";
 import type { SimulationState } from "../../engine/simulation";
 import {
+  COMPLETION_LABEL,
   MASTERY_COLOUR,
   VIVA_DIFFICULTY_LABEL,
   VIVA_TYPE_LABEL,
@@ -11,6 +12,7 @@ import {
   vivaReducer,
   type VivaBank,
   type VivaQuestion,
+  type VivaScore,
 } from "../../engine/viva";
 import { CONCEPT_REVIEW } from "../../data/viva";
 import VivaScene from "./VivaScene";
@@ -29,15 +31,15 @@ type Props = {
   onExit: () => void;
   /** Return to the experiment's own explanation of a concept. */
   onReview: (concept: string) => void;
-  onComplete?: (result: {
-    mastery: string;
-    accuracy: number;
-    correct: number;
-    total: number;
-    /** concept to whether the question testing it was answered correctly */
-    concepts: Record<string, boolean>;
-  }) => void;
+  /** Fired after every answered question with the current run's score. The
+   *  parent saves COMPLETE runs (once per runId) and may keep INCOMPLETE ones
+   *  as in-progress evidence. A retake arrives with a new runId. */
+  onRun?: (run: { runId: string; score: VivaScore }) => void;
 };
+
+function newRunId(): string {
+  return `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 export default function VivaEngine({
   experiment,
@@ -46,14 +48,14 @@ export default function VivaEngine({
   theme,
   onExit,
   onReview,
-  onComplete,
+  onRun,
 }: Props) {
   const [viva, dispatch] = useReducer(
     (s, a) => vivaReducer(s, a, bank),
     bank,
     createVivaState
   );
-  const [notified, setNotified] = useState(false);
+  const [runId, setRunId] = useState(newRunId);
 
   const question: VivaQuestion | undefined =
     bank.questions[viva.currentIndex] ?? bank.questions[0];
@@ -68,6 +70,18 @@ export default function VivaEngine({
   );
 
   const score = useMemo(() => scoreViva(bank, viva.answers), [bank, viva.answers]);
+
+  /* Report the run whenever an answer is recorded. Retakes start a new run. */
+  useEffect(() => {
+    if (score.answered === 0 || !onRun) return;
+    onRun({ runId, score });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viva.answers, runId]);
+
+  const restart = () => {
+    setRunId(newRunId());
+    dispatch({ type: "RESTART" });
+  };
 
   const isIdentification = question?.type === "APPARATUS_IDENTIFICATION";
   const isSequencing = question?.type === "PROCEDURE_SEQUENCING";
@@ -116,26 +130,7 @@ export default function VivaEngine({
     dispatch({ type: "SUBMIT", correct });
   };
 
-  const next = () => {
-    if (viva.currentIndex + 1 >= bank.questions.length) {
-      if (!notified && onComplete) {
-        const concepts: Record<string, boolean> = {};
-        for (const q of bank.questions) {
-          const answer = viva.answers.find((a) => a.questionId === q.id);
-          if (answer) concepts[q.concept] = answer.correct;
-        }
-        onComplete({
-          mastery: score.mastery,
-          accuracy: score.accuracy,
-          correct: score.correct,
-          total: score.total,
-          concepts,
-        });
-        setNotified(true);
-      }
-    }
-    dispatch({ type: "NEXT" });
-  };
+  const next = () => dispatch({ type: "NEXT" });
 
   /* ------------------------------- complete ------------------------------ */
   if (viva.status === "complete") {
@@ -189,13 +184,13 @@ export default function VivaEngine({
                     className="text-lg font-semibold tracking-[-0.015em]"
                     style={{ color: theme.panel.text }}
                   >
-                    Viva complete
+                    {score.completion === "COMPLETE" ? "Viva complete" : "Viva incomplete"}
                   </p>
                   <p
                     className="font-mono text-[9.5px] uppercase tracking-[0.2em]"
                     style={{ color: theme.panel.dim }}
                   >
-                    Current session result
+                    Status · {COMPLETION_LABEL[score.completion]}
                   </p>
                 </div>
               </div>
@@ -205,8 +200,8 @@ export default function VivaEngine({
                 style={{ borderColor: theme.panel.border }}
               >
                 {[
-                  { label: "Questions", value: String(score.total) },
-                  { label: "Correct", value: String(score.correct) },
+                  { label: "Coverage", value: `${score.coverage.toFixed(0)}%` },
+                  { label: "First try", value: `${score.correct}/${score.assigned}` },
                   { label: "Accuracy", value: `${score.accuracy.toFixed(0)}%` },
                 ].map((s) => (
                   <div key={s.label}>
@@ -231,7 +226,7 @@ export default function VivaEngine({
                   className="font-mono text-[9px] uppercase tracking-[0.2em]"
                   style={{ color: theme.panel.dim }}
                 >
-                  Session mastery
+                  Mastery
                 </p>
                 <p
                   className="mt-1.5 font-mono text-2xl font-semibold uppercase tracking-[0.06em]"
@@ -239,6 +234,12 @@ export default function VivaEngine({
                 >
                   {score.mastery}
                 </p>
+                {score.completion !== "COMPLETE" && (
+                  <p className="mt-2 text-[12px] leading-relaxed" style={{ color: theme.panel.muted }}>
+                    Mastery is not evaluated until all {score.assigned} questions
+                    are answered. {score.unanswered} still unanswered.
+                  </p>
+                )}
               </div>
 
               <div className="mt-7 grid gap-6 sm:grid-cols-2">
@@ -247,7 +248,7 @@ export default function VivaEngine({
                     className="font-mono text-[9px] uppercase tracking-[0.2em]"
                     style={{ color: theme.status.ok }}
                   >
-                    Concepts understood
+                    Concepts demonstrated
                   </p>
                   <ul className="mt-2.5 space-y-2">
                     {score.mastered.length === 0 && (
@@ -310,7 +311,7 @@ export default function VivaEngine({
               <div className="mt-8 flex flex-wrap gap-3">
                 <button
                   type="button"
-                  onClick={() => dispatch({ type: "RESTART" })}
+                  onClick={restart}
                   className="cursor-pointer rounded-full px-5 py-2.5 text-[12.5px] font-semibold transition-all duration-300 active:scale-[0.98]"
                   style={{ background: theme.accent, color: "#fff" }}
                 >
@@ -333,8 +334,9 @@ export default function VivaEngine({
                 className="mt-6 text-[10.5px] leading-relaxed"
                 style={{ color: theme.panel.dim }}
               >
-                This is a session result only — it is not saved and does not
-                count towards any record.
+                {score.completion === "COMPLETE"
+                  ? "Recorded on this device as a completed assessment. A retake is saved as a separate attempt and does not change your first-attempt answers."
+                  : "Not a completed assessment. Answer every question to complete it."}
               </p>
             </div>
           </div>
@@ -381,6 +383,13 @@ export default function VivaEngine({
             </span>
             /{String(bank.questions.length).padStart(2, "0")}
           </span>
+          <span
+            className="hidden font-mono text-[9.5px] uppercase tracking-[0.14em] tabular-nums sm:inline"
+            style={{ color: theme.panel.muted }}
+            aria-label={`${score.answered} of ${score.assigned} answered, ${score.correct} correct on first try`}
+          >
+            {score.answered}/{score.assigned} answered · {score.correct} first try
+          </span>
           <span className="hidden items-center gap-1 md:flex" aria-hidden="true">
             {bank.questions.map((_, i) => {
               const answered = viva.answers.find(
@@ -392,7 +401,7 @@ export default function VivaEngine({
                   className="h-1 w-3.5 rounded-full transition-colors duration-500"
                   style={{
                     background: answered
-                      ? answered.correct
+                      ? answered.firstCorrect
                         ? theme.status.ok
                         : theme.status.bad
                       : i === viva.currentIndex
@@ -405,7 +414,7 @@ export default function VivaEngine({
           </span>
           <button
             type="button"
-            onClick={() => dispatch({ type: "RESTART" })}
+            onClick={restart}
             className="cursor-pointer rounded-full border px-2.5 py-1.5 font-mono text-[8.5px] uppercase tracking-[0.12em]"
             style={{ borderColor: theme.panel.border, color: theme.panel.muted }}
           >

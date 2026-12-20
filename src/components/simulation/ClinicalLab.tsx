@@ -3,12 +3,12 @@ import type { Experiment } from "../../engine/types";
 import type { ExperimentTheme } from "../../engine/theme";
 import {
   clinicalConceptResults,
+  clinicalProcedureStatus,
   clinicalReducer,
   createClinicalState,
   type ClinicalInfo,
 } from "../../engine/clinical";
 import { CLINICAL_CASE } from "../../data/simulations";
-import { recordEvent, recordViva } from "../../progress/store";
 import EvidencePanel from "../evidence/EvidencePanel";
 import { referencesForExperiment } from "../../data/references";
 import { anim } from "../experiment/lab/anim";
@@ -18,7 +18,9 @@ type Props = {
   theme: ExperimentTheme;
   onRestart: () => void;
   onContinue: () => void;
-  onComplete: (concepts: Record<string, boolean>) => void;
+  /** Called once when the learner finishes. `procedureComplete` is true only
+   *  when every decision stage was chosen. */
+  onComplete: (outcome: { procedureComplete: boolean; required: number; answered: number }) => void;
 };
 
 const TONE_COLOUR: Record<string, string> = {
@@ -112,25 +114,14 @@ export default function ClinicalLab({
   }, [clinical.currentIndex]);
 
   const finish = () => {
-    const results = clinicalConceptResults(CLINICAL_CASE, clinical.chosen);
-    const concepts: Record<string, boolean> = {};
-    for (const r of results) concepts[r.concept] = r.correct;
-    const correct = results.filter((r) => r.correct).length;
     if (!notified) {
-      onComplete(concepts);
-      recordViva({
-        experimentId: experiment.id,
-        mastery: correct === results.length ? "MASTERED" : correct > 0 ? "UNDERSTOOD" : "NEEDS REVIEW",
-        accuracy: results.length > 0 ? (correct / results.length) * 100 : 0,
-        correct,
-        total: results.length,
-        concepts,
-      });
-      recordEvent({
-        type: "simulationCompleted",
-        experimentId: experiment.id,
-        subjectId: experiment.subjectId,
-        label: `Completed ${experiment.title}`,
+      /* Procedure only. The case has no viva bank yet, so no mastery is
+         recorded from these choices. */
+      const status = clinicalProcedureStatus(CLINICAL_CASE, clinical.chosen);
+      onComplete({
+        procedureComplete: status.complete,
+        required: status.required,
+        answered: status.answered,
       });
       setNotified(true);
     }

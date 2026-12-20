@@ -2,36 +2,60 @@
  * STUDENT PROGRESS — data model
  * -----------------------------
  * Pure types. This module knows nothing about localStorage, React or the UI,
- * so Phase 14–15 can swap the persistence layer for an authenticated database
- * without touching anything above it.
+ * so a later phase can swap the persistence layer for an authenticated
+ * database without touching anything above it.
+ *
+ * Evidence model (see progress/assessment.ts for the rules):
+ *  - A COMPLETE viva run is a completed assessment and is kept as history.
+ *  - An INCOMPLETE run is only in-progress evidence; it never counts as a
+ *    completed assessment and never awards mastery.
+ *  - Concept mastery reflects the LATEST complete run, so retakes cannot
+ *    inflate counts.
+ *  - Records saved before corrected scoring are kept but marked legacy and
+ *    unverified; they never count toward mastery or completion.
  */
-import type { MasteryStatus } from "../engine/viva";
+import type {
+  ConceptOutcomeStatus,
+  MasteryOutcome,
+  VivaCompletion,
+} from "../engine/viva";
 
 export type ExperimentProgressStatus =
   | "NOT_STARTED"
   | "IN_PROGRESS"
+  | "PROCEDURE_COMPLETED"
+  | "ASSESSMENT_PENDING"
   | "COMPLETED"
-  | "REVIEW";
+  | "NEEDS_REVIEW"
+  | "MASTERED";
 
 export const EXPERIMENT_STATUS_LABEL: Record<ExperimentProgressStatus, string> = {
   NOT_STARTED: "Not started",
   IN_PROGRESS: "In progress",
+  PROCEDURE_COMPLETED: "Procedure done",
+  ASSESSMENT_PENDING: "Viva pending",
   COMPLETED: "Completed",
-  REVIEW: "Review",
+  NEEDS_REVIEW: "Needs review",
+  MASTERED: "Mastered",
 };
 
 export const EXPERIMENT_STATUS_COLOUR: Record<ExperimentProgressStatus, string> = {
   NOT_STARTED: "#8C8580",
   IN_PROGRESS: "#F26A21",
+  PROCEDURE_COMPLETED: "#F0B24A",
+  ASSESSMENT_PENDING: "#F0B24A",
   COMPLETED: "#17B47C",
-  REVIEW: "#C94B12",
+  NEEDS_REVIEW: "#C94B12",
+  MASTERED: "#0E8F62",
 };
 
 export type LearningEventType =
   | "subjectViewed"
   | "topicViewed"
   | "experimentStarted"
+  | "procedureCompleted"
   | "experimentCompleted"
+  | "vivaAttempted"
   | "vivaCompleted"
   | "conceptReviewed"
   | "masteryUpdated"
@@ -56,30 +80,87 @@ export interface LearningEvent {
   metadata?: Record<string, string | number | boolean>;
 }
 
+/** Latest complete-run snapshot for one concept. */
 export interface MasteryRecord {
   conceptId: string;
-  status: MasteryStatus;
+  status: ConceptOutcomeStatus | "LEGACY";
+  /** Unique questions answered for this concept in the latest complete run. */
   attempts: number;
+  /** First-attempt correct answers in the latest complete run. */
   correctAnswers: number;
+  /** First-attempt incorrect answers in the latest complete run. */
+  incorrectAnswers: number;
+  /** Questions assigned for this concept. */
+  assigned: number;
   lastUpdated: number;
+  /** Set on records migrated from the old scoring. Never counted as verified. */
+  legacy?: boolean;
 }
 
-export interface VivaResultRecord {
+export interface VivaRunRecord {
+  kind: "run";
   experimentId: string;
-  mastery: MasteryStatus;
-  accuracy: number;
-  correct: number;
-  total: number;
-  needsReview: string[];
+  /** Unique per viva run, so a duplicate save of the same run is ignored. */
+  runId: string;
   timestamp: number;
+  /** Only COMPLETE runs are stored in history. */
+  completion: "COMPLETE";
+  mastery: MasteryOutcome;
+  assigned: number;
+  answered: number;
+  unanswered: number;
+  correct: number;
+  incorrect: number;
+  resolvedAfterRetry: number;
+  reattempts: number;
+  coverage: number;
+  accuracy: number;
+  mastered: string[];
+  needsReview: string[];
+  unassessed: string[];
+}
+
+/** Pre-correction record. Kept for history, never verified. */
+export interface LegacyVivaRecord {
+  kind: "legacy";
+  experimentId: string;
+  timestamp: number;
+  completion: "LEGACY";
+  /** The old, inflated percentage as it was shown. Not verified. */
+  legacyAccuracy: number;
+  legacyCorrect: number;
+  legacyTotal: number;
+  needsReview: string[];
+}
+
+export type VivaResultRecord = VivaRunRecord | LegacyVivaRecord;
+
+/** Latest INCOMPLETE run for an experiment. Replaced by each new run. */
+export interface AssessmentInProgress {
+  experimentId: string;
+  timestamp: number;
+  completion: Exclude<VivaCompletion, "COMPLETE">;
+  assigned: number;
+  answered: number;
+  correct: number;
+  incorrect: number;
+  /** Concepts with a first-attempt miss so far. */
+  needsReview: string[];
+  /** Concepts with no answered question yet. */
+  unassessed: string[];
 }
 
 export interface StudentProgress {
   events: LearningEvent[];
   mastery: Record<string, MasteryRecord>;
+  /** Completed viva runs (history) plus legacy records. */
   vivas: VivaResultRecord[];
+  /** experimentId → latest incomplete viva run. */
+  assessmentInProgress: Record<string, AssessmentInProgress>;
   /** experimentId → furthest stage reached. */
   experimentStages: Record<string, string>;
+  /** experimentId → procedure fully completed (every required step). */
+  procedureCompleted: Record<string, number>;
   lastActivity: number | null;
 }
 
@@ -87,6 +168,8 @@ export const EMPTY_PROGRESS: StudentProgress = {
   events: [],
   mastery: {},
   vivas: [],
+  assessmentInProgress: {},
   experimentStages: {},
+  procedureCompleted: {},
   lastActivity: null,
 };

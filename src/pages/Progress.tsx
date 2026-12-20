@@ -8,6 +8,8 @@ import {
   overallMastery,
   subjectProgress,
   summarise,
+  CONCEPT_STATUS_COLOUR,
+  CONCEPT_STATUS_LABEL,
 } from "../progress/derive";
 import {
   EXPERIMENT_STATUS_COLOUR,
@@ -404,7 +406,12 @@ export default function Progress() {
                         </span>
                         {view.vivaAccuracy !== null && (
                           <span className="font-mono text-[10px] tabular-nums text-smoke">
-                            viva {view.vivaAccuracy.toFixed(0)}%
+                            viva {view.vivaAccuracy.toFixed(0)}% first try
+                          </span>
+                        )}
+                        {view.vivaAccuracy === null && view.vivaInProgress && (
+                          <span className="font-mono text-[10px] tabular-nums text-smoke">
+                            viva {view.vivaInProgress.answered}/{view.vivaInProgress.assigned} answered
                           </span>
                         )}
                       </span>
@@ -427,8 +434,8 @@ export default function Progress() {
                   Current learning mastery
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-smoke">
-                  Concept by concept, from your viva answers in this session and
-                  on this device.
+                  Concept by concept, from completed viva runs on this device.
+                  Counts use first attempts only; retries are kept separately.
                 </p>
               </div>
               <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-smoke/70">
@@ -449,21 +456,22 @@ export default function Progress() {
                     <span
                       className="shrink-0 rounded-full px-2 py-0.5 font-mono text-[8px] font-semibold uppercase tracking-[0.14em]"
                       style={{
-                        background: `${MASTERY_COLOUR[m.status]}1A`,
-                        color: MASTERY_COLOUR[m.status],
+                        background: `${CONCEPT_STATUS_COLOUR[m.status]}1A`,
+                        color: CONCEPT_STATUS_COLOUR[m.status],
                       }}
                     >
-                      {m.status}
+                      {CONCEPT_STATUS_LABEL[m.status]}
                     </span>
                   </div>
                   <div className="mt-3">
                     <Bar
                       ratio={m.attempts > 0 ? m.correctAnswers / m.attempts : 0}
-                      colour={MASTERY_COLOUR[m.status]}
+                      colour={CONCEPT_STATUS_COLOUR[m.status]}
                     />
                   </div>
                   <p className="mt-2 font-mono text-[9.5px] tabular-nums text-smoke/80">
-                    {m.correctAnswers}/{m.attempts} correct
+                    {m.correctAnswers}/{m.attempts} correct first try
+                    {m.assigned > 0 && ` · ${m.attempts}/${m.assigned} questions`}
                   </p>
                 </li>
               ))}
@@ -517,7 +525,7 @@ export default function Progress() {
                         </span>
                         {s.vivaAverage !== null && (
                           <span className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-ember-deep">
-                            viva {s.vivaAverage.toFixed(0)}%
+                            viva {s.vivaAverage.toFixed(0)}% first try
                           </span>
                         )}
                       </div>

@@ -37,10 +37,15 @@ import DilutionLab from "./lab/DilutionLab";
 import { LabCalculate, LabInterpret, LabObserve, LabResult } from "./lab/StagePanels";
 import VivaEngine from "../viva/VivaEngine";
 import { vivaBankFor } from "../../data/viva";
-import { recordEvent, recordStage, recordViva } from "../../progress/store";
+import {
+  recordEvent,
+  recordProcedureCompleted,
+  recordStage,
+  recordViva,
+} from "../../progress/store";
 import EvidencePanel from "../evidence/EvidencePanel";
 import { referencesForExperiment } from "../../data/references";
-import type { MasteryStatus } from "../../engine/viva";
+import type { VivaScore } from "../../engine/viva";
 import StageIntroduction from "./StageIntroduction";
 import StageBench from "./StageBench";
 import {
@@ -203,10 +208,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
   const [calcValues, setCalcValues] = useState<Record<string, string>>({});
 
   /** Session-only viva result, shown on the summary stage. */
-  const [vivaResult, setVivaResult] = useState<{
-    mastery: string;
-    accuracy: number;
-  } | null>(null);
+  const [vivaResult, setVivaResult] = useState<VivaScore | null>(null);
 
   const vivaBank = vivaBankFor(experiment.id);
 
@@ -284,15 +286,25 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
         label: `Started ${experiment.title}`,
       });
     }
-    if (stage === "result") {
-      recordEvent({
-        type: "experimentCompleted",
-        experimentId: experiment.id,
-        subjectId: experiment.subjectId,
-        label: `Completed ${experiment.title}`,
-      });
-    }
+    /* Reaching Result is navigation only. Completion is decided from recorded
+       procedure and assessment evidence (see progress/assessment.ts). */
   }, [stage, experiment.id, experiment.subjectId, experiment.title]);
+
+  /* Procedure completion: every required step's interactions done. Recorded
+     once; the Result screen never counts as completion. */
+  const procedureDone = useMemo(
+    () =>
+      !clinicalActivity &&
+      !clinicalCase &&
+      experiment.steps.length > 0 &&
+      experiment.steps.every((step) =>
+        step.interactions.every((i) => state.completedActions.includes(i.id))
+      ),
+    [experiment.steps, state.completedActions, clinicalActivity, clinicalCase]
+  );
+  useEffect(() => {
+    if (procedureDone) recordProcedureCompleted(experiment.id);
+  }, [procedureDone, experiment.id]);
 
   /** Full restart — simulation, apparatus, measurements, guidance, stage. */
   const restartExperiment = useCallback(() => {
@@ -773,16 +785,9 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             ).matches;
             window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
           }}
-          onComplete={(result) => {
-            setVivaResult(result);
-            recordViva({
-              experimentId: experiment.id,
-              mastery: result.mastery as MasteryStatus,
-              accuracy: result.accuracy,
-              correct: result.correct,
-              total: result.total,
-              concepts: result.concepts,
-            });
+          onRun={({ runId, score }) => {
+            setVivaResult(score);
+            recordViva({ experimentId: experiment.id, runId, score });
           }}
         />
       ) : stage === "assessment" && vivaBank ? (
@@ -809,7 +814,8 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
                 className="mt-3 font-mono text-[12px] tabular-nums"
                 style={{ color: theme.panel.muted }}
               >
-                Viva accuracy {vivaResult.accuracy.toFixed(0)}%
+                {vivaResult.answered} of {vivaResult.assigned} answered · first-try accuracy{" "}
+                {vivaResult.accuracy.toFixed(0)}%
               </p>
               <button
                 type="button"
@@ -933,7 +939,17 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
             window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
           }}
-          onComplete={() => undefined}
+          onComplete={({ procedureComplete }) => {
+            if (procedureComplete) {
+              recordProcedureCompleted(experiment.id);
+              recordEvent({
+                type: "simulationCompleted",
+                experimentId: experiment.id,
+                subjectId: experiment.subjectId,
+                label: `Completed procedure — ${experiment.title}`,
+              });
+            }
+          }}
         />
       ) : immersive && clinicalActivity && activityData ? (
         <ActivityRunner
@@ -947,22 +963,11 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
             window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
           }}
-          onComplete={(concepts) => {
-            const correct = Object.values(concepts).filter(Boolean).length;
-            const total = Object.keys(concepts).length;
-            recordViva({
-              experimentId: experiment.id,
-              mastery:
-                total > 0 && correct === total
-                  ? "MASTERED"
-                  : correct > 0
-                    ? "UNDERSTOOD"
-                    : "NEEDS REVIEW",
-              accuracy: total > 0 ? (correct / total) * 100 : 0,
-              correct,
-              total,
-              concepts,
-            });
+          onComplete={({ procedureComplete }) => {
+            /* Decisions establish procedure completion only. Mastery is
+               awarded from a complete viva, never from these choices. */
+            if (!procedureComplete) return;
+            recordProcedureCompleted(experiment.id);
             recordEvent({
               type:
                 activityData.kind === "MEDICATION_REVIEW"
@@ -972,7 +977,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
                     : "hospitalSimulationCompleted",
               experimentId: experiment.id,
               subjectId: experiment.subjectId,
-              label: `Completed ${experiment.title}`,
+              label: `Completed procedure — ${experiment.title}`,
             });
           }}
         />

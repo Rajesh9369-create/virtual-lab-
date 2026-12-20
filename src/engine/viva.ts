@@ -88,10 +88,17 @@ export interface VivaBank {
 
 /* --------------------------------------------------------------- State */
 
+/**
+ * One answer per question. `firstCorrect` is the result of the FIRST submission
+ * and never changes, so retries cannot inflate or overwrite demonstrated
+ * understanding. `latestCorrect` reflects the most recent submission.
+ */
 export interface VivaAnswer {
   questionId: string;
   concept: string;
-  correct: boolean;
+  firstCorrect: boolean;
+  latestCorrect: boolean;
+  /** Total submissions for this question (1 = answered first time). */
   attempts: number;
 }
 
@@ -160,26 +167,36 @@ export function vivaReducer(
     case "RESET_SEQUENCE":
       return { ...state, sequencePicks: [] };
 
-    case "SUBMIT":
+    case "SUBMIT": {
+      /* Only one submission is accepted per presentation of a question. A
+         double-click or repeated event while feedback is showing is ignored. */
+      if (state.status !== "asking") return state;
+      const question = bank.questions[state.currentIndex];
+      if (!question) return state;
+      const prior = state.answers.find((a) => a.questionId === question.id);
+      const answer: VivaAnswer = prior
+        ? {
+            ...prior,
+            latestCorrect: action.correct,
+            attempts: prior.attempts + 1,
+          }
+        : {
+            questionId: question.id,
+            concept: question.concept,
+            firstCorrect: action.correct,
+            latestCorrect: action.correct,
+            attempts: 1,
+          };
       return {
         ...state,
         status: "feedback",
         lastCorrect: action.correct,
         answers: [
-          ...state.answers.filter(
-            (a) => a.questionId !== bank.questions[state.currentIndex].id
-          ),
-          {
-            questionId: bank.questions[state.currentIndex].id,
-            concept: bank.questions[state.currentIndex].concept,
-            correct: action.correct,
-            attempts:
-              (state.answers.find(
-                (a) => a.questionId === bank.questions[state.currentIndex].id
-              )?.attempts ?? 0) + 1,
-          },
+          ...state.answers.filter((a) => a.questionId !== question.id),
+          answer,
         ],
       };
+    }
 
     case "RETRY":
       return {
@@ -218,60 +235,160 @@ export function vivaReducer(
 
 /* ------------------------------------------------------------- Scoring */
 
+/**
+ * EDUCATIONAL thresholds used only to label a completed viva's band.
+ * These are local teaching bands, NOT an official university, PCI or other
+ * accrediting standard. They are kept in one place so they can be changed.
+ */
+export const EDUCATIONAL_MASTERY_THRESHOLDS = {
+  MASTERED: 90,
+  UNDERSTOOD: 70,
+  DEVELOPING: 50,
+} as const;
+
 export type MasteryStatus =
   | "NEEDS REVIEW"
   | "DEVELOPING"
   | "UNDERSTOOD"
   | "MASTERED";
 
-export interface VivaScore {
-  total: number;
+/** Mastery is withheld until every assigned question has been answered. */
+export const NOT_YET_EVALUATED = "NOT YET EVALUATED" as const;
+export type MasteryOutcome = MasteryStatus | typeof NOT_YET_EVALUATED;
+
+/** NOT_STARTED: nothing answered. INCOMPLETE: some answered. COMPLETE: all answered. */
+export type VivaCompletion = "NOT_STARTED" | "INCOMPLETE" | "COMPLETE";
+
+export type ConceptOutcomeStatus =
+  | "DEMONSTRATED"
+  | "NEEDS REVIEW"
+  | typeof NOT_YET_EVALUATED;
+
+export interface ConceptOutcome {
+  concept: string;
+  assigned: number;
   answered: number;
+  /** First-attempt correct answers for this concept. */
+  firstCorrect: number;
+  /** First-attempt incorrect answers for this concept. */
+  firstIncorrect: number;
+  status: ConceptOutcomeStatus;
+}
+
+export interface VivaScore {
+  /** Questions assigned by the bank. */
+  assigned: number;
+  /** Unique assigned questions with at least one answer. */
+  answered: number;
+  unanswered: number;
+  /** First-attempt correct, over unique questions. */
   correct: number;
+  /** First-attempt incorrect, over unique questions. */
+  incorrect: number;
+  /** Questions missed first time and answered correctly on a retry. */
+  resolvedAfterRetry: number;
+  /** Extra submissions beyond the first, across all questions. */
+  reattempts: number;
+  /** answered ÷ assigned, as a percentage. */
+  coverage: number;
+  /** First-attempt correct ÷ answered, as a percentage. 0 when nothing answered. */
   accuracy: number;
-  mastery: MasteryStatus;
+  completion: VivaCompletion;
+  /** Only set from a COMPLETE assessment; otherwise NOT YET EVALUATED. */
+  mastery: MasteryOutcome;
+  concepts: ConceptOutcome[];
   mastered: string[];
   needsReview: string[];
+  unassessed: string[];
 }
 
 export function masteryFor(accuracy: number): MasteryStatus {
-  if (accuracy >= 90) return "MASTERED";
-  if (accuracy >= 70) return "UNDERSTOOD";
-  if (accuracy >= 50) return "DEVELOPING";
+  if (accuracy >= EDUCATIONAL_MASTERY_THRESHOLDS.MASTERED) return "MASTERED";
+  if (accuracy >= EDUCATIONAL_MASTERY_THRESHOLDS.UNDERSTOOD) return "UNDERSTOOD";
+  if (accuracy >= EDUCATIONAL_MASTERY_THRESHOLDS.DEVELOPING) return "DEVELOPING";
   return "NEEDS REVIEW";
 }
 
-export const MASTERY_COLOUR: Record<MasteryStatus, string> = {
+export const MASTERY_COLOUR: Record<MasteryOutcome, string> = {
   "NEEDS REVIEW": "#E05050",
   DEVELOPING: "#F0B24A",
   UNDERSTOOD: "#3ED9B0",
   MASTERED: "#17B47C",
+  "NOT YET EVALUATED": "#8C8580",
 };
 
+export const COMPLETION_LABEL: Record<VivaCompletion, string> = {
+  NOT_STARTED: "Not started",
+  INCOMPLETE: "Incomplete",
+  COMPLETE: "Complete",
+};
+
+/** Pure, duplicate-safe scoring. Answers are matched to bank questions by id;
+ *  answers to unknown questions are ignored and each question counts once. */
 export function scoreViva(bank: VivaBank, answers: VivaAnswer[]): VivaScore {
-  const byConcept = new Map<string, boolean>();
-  for (const q of bank.questions) {
-    const answer = answers.find((a) => a.questionId === q.id);
-    if (answer) byConcept.set(q.concept, answer.correct);
+  const assigned = bank.questions.length;
+  const byQuestion = new Map<string, VivaAnswer>();
+  for (const a of answers) {
+    if (bank.questions.some((q) => q.id === a.questionId)) {
+      byQuestion.set(a.questionId, a);
+    }
   }
 
-  const answered = answers.length;
-  const correct = answers.filter((a) => a.correct).length;
-  const accuracy = answered > 0 ? (correct / answered) * 100 : 0;
+  let correct = 0;
+  let incorrect = 0;
+  let resolvedAfterRetry = 0;
+  let reattempts = 0;
+  for (const a of byQuestion.values()) {
+    if (a.firstCorrect) correct += 1;
+    else incorrect += 1;
+    if (!a.firstCorrect && a.latestCorrect) resolvedAfterRetry += 1;
+    reattempts += Math.max(0, a.attempts - 1);
+  }
 
-  const mastered: string[] = [];
-  const needsReview: string[] = [];
-  for (const [concept, ok] of byConcept) {
-    (ok ? mastered : needsReview).push(concept);
+  const answered = byQuestion.size;
+  const unanswered = assigned - answered;
+  const coverage = assigned > 0 ? (answered / assigned) * 100 : 0;
+  const accuracy = answered > 0 ? (correct / answered) * 100 : 0;
+  const completion: VivaCompletion =
+    answered === 0 ? "NOT_STARTED" : answered === assigned ? "COMPLETE" : "INCOMPLETE";
+
+  const concepts: ConceptOutcome[] = [];
+  for (const concept of [...new Set(bank.questions.map((q) => q.concept))]) {
+    const qs = bank.questions.filter((q) => q.concept === concept);
+    const got = qs.map((q) => byQuestion.get(q.id)).filter(Boolean) as VivaAnswer[];
+    const firstCorrect = got.filter((a) => a.firstCorrect).length;
+    const firstIncorrect = got.length - firstCorrect;
+    const status: ConceptOutcomeStatus =
+      firstIncorrect > 0
+        ? "NEEDS REVIEW"
+        : got.length === qs.length
+          ? "DEMONSTRATED"
+          : NOT_YET_EVALUATED;
+    concepts.push({
+      concept,
+      assigned: qs.length,
+      answered: got.length,
+      firstCorrect,
+      firstIncorrect,
+      status,
+    });
   }
 
   return {
-    total: bank.questions.length,
+    assigned,
     answered,
+    unanswered,
     correct,
+    incorrect,
+    resolvedAfterRetry,
+    reattempts,
+    coverage,
     accuracy,
-    mastery: masteryFor(accuracy),
-    mastered,
-    needsReview,
+    completion,
+    mastery: completion === "COMPLETE" ? masteryFor(accuracy) : NOT_YET_EVALUATED,
+    concepts,
+    mastered: concepts.filter((c) => c.status === "DEMONSTRATED").map((c) => c.concept),
+    needsReview: concepts.filter((c) => c.status === "NEEDS REVIEW").map((c) => c.concept),
+    unassessed: concepts.filter((c) => c.status === NOT_YET_EVALUATED).map((c) => c.concept),
   };
 }

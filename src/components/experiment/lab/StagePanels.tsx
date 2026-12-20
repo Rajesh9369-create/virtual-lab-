@@ -349,7 +349,7 @@ export function LabResult({
               className="text-lg font-semibold tracking-[-0.015em]"
               style={{ color: theme.panel.text }}
             >
-              Experiment Complete
+              Result
             </p>
             <p
               className="font-mono text-[9.5px] uppercase tracking-[0.2em]"

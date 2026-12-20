@@ -248,6 +248,8 @@ export function activityReducer(
 }
 
 /** Per-concept results, for mastery recording. */
+/** Answered decision stages only. NOT mastery evidence: mastery comes from a
+ *  complete viva (see progress/assessment.ts). Kept for review display. */
 export function activityConceptResults(
   activity: ClinicalActivity,
   answers: ActivityAnswer[]
@@ -259,6 +261,31 @@ export function activityConceptResults(
     if (answer) out[stage.title] = answer.correct;
   }
   return out;
+}
+
+/** Procedure completeness for an activity: every REQUIRED decision stage must
+ *  be answered. Reading-only stages are not required. Mastery is never derived
+ *  from this — it only says whether the procedure was finished. */
+export interface ActivityProcedureStatus {
+  required: number;
+  answered: number;
+  complete: boolean;
+  missing: string[];
+}
+
+export function activityProcedureStatus(
+  activity: ClinicalActivity,
+  answers: ActivityAnswer[]
+): ActivityProcedureStatus {
+  const required = activity.stages.filter((s) => s.choice || s.multi);
+  const answeredIds = new Set(answers.map((a) => a.stageId));
+  const missing = required.filter((s) => !answeredIds.has(s.id)).map((s) => s.title);
+  return {
+    required: required.length,
+    answered: required.length - missing.length,
+    complete: required.length > 0 && missing.length === 0,
+    missing,
+  };
 }
 
 /** Number of decision stages that were answered appropriately. */
