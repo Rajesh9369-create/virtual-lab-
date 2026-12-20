@@ -628,7 +628,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             break;
           case "pkd-confirm-rates":
             record("obs-pkd-ke", "Elimination rate constant", pkdLive.ke, "1/h");
-            record("obs-pkd-half-life", "Half-life", Number(halfLifeFrom(pkdLive.ke).toFixed(1)), "h");
+            record("obs-pkd-half-life", "Half-life", halfLifeFrom(pkdLive.ke), "h");
             break;
           case "pkd-run":
           case "pkd-record": {
@@ -640,8 +640,8 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
               ke: pkdLive.ke,
             };
             const derived = derivePKD(p, PKD_TIME_MAX);
-            record("obs-pkd-cmax", "Cmax", Number(derived.cmax.toFixed(2)), "mg/L");
-            record("obs-pkd-half-life", "Half-life", Number(derived.halfLife.toFixed(1)), "h");
+            record("obs-pkd-cmax", "Cmax", derived.cmax, "mg/L");
+            record("obs-pkd-half-life", "Half-life", derived.halfLife, "h");
             break;
           }
           default:

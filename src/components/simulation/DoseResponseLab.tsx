@@ -168,7 +168,7 @@ export default function DoseResponseLab({
   ];
 
   return (
-    <div className="flex h-[calc(100dvh-76px)] min-h-[520px] w-full flex-col overflow-hidden">
+    <div className="flex w-full flex-col lg:h-[calc(100dvh-76px)] lg:min-h-[520px] lg:overflow-hidden">
       {/* top bar */}
       <div
         className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 sm:px-5"

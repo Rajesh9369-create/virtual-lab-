@@ -192,6 +192,19 @@ export default function PKDynamicsLab({
     .map((p, i) => `${i === 0 ? "M" : "L"}${x(p.t).toFixed(1)},${y(p.c).toFixed(1)}`)
     .join(" ");
 
+  /* A recorded reading is stale when its live parameter has since moved. The
+     recording itself is never changed by this check. */
+  const pkdStale = (
+    [
+      ["obs-pkd-dose", params.dose],
+      ["obs-pkd-volume", params.volume],
+      ["obs-pkd-ke", params.ke],
+    ] as const
+  ).some(([id, live]) => {
+    const recorded = state.observations.find((o) => o.id === id);
+    return recorded !== undefined && recorded.value !== live;
+  });
+
   const sliders = [
     { key: PKD_KEYS.dose, range: PKD_RANGES.dose, value: params.dose, id: "pkd-dose" },
     { key: PKD_KEYS.volume, range: PKD_RANGES.volume, value: params.volume, id: "pkd-volume" },
@@ -209,7 +222,7 @@ export default function PKDynamicsLab({
   ];
 
   return (
-    <div className="flex h-[calc(100dvh-76px)] min-h-[540px] w-full flex-col overflow-hidden">
+    <div className="flex w-full flex-col lg:h-[calc(100dvh-76px)] lg:min-h-[540px] lg:overflow-hidden">
       {/* top bar */}
       <div
         className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 sm:px-5"
@@ -445,6 +458,11 @@ export default function PKDynamicsLab({
               Educational simulation ranges. Bioavailability is fixed at 1 — a
               stated modelling assumption.
             </p>
+            {pkdStale && (
+              <p role="status" className="mt-2 text-[10.5px] leading-snug" style={{ color: theme.status.warn }}>
+                Parameters changed since your last recording. Observations and the calculation still use the recorded values until you record again.
+              </p>
+            )}
           </div>
 
           <div className="rounded-2xl border p-3.5" style={{ borderColor: theme.panel.border }}>

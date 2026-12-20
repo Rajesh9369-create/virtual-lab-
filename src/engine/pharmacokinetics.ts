@@ -162,11 +162,11 @@ export function pkActions(
       record("obs-pk-clearance", "Clearance", params.clearance, "L/h");
       break;
     case "pk-record-c0":
-      record("obs-pk-c0", "Initial concentration", Number(derived.c0.toFixed(3)), "mg/L");
+      record("obs-pk-c0", "Initial concentration", derived.c0, "mg/L");
       break;
     case "pk-record-half-life":
       if (Number.isFinite(derived.halfLife)) {
-        record("obs-pk-half-life", "Half-life", Number(derived.halfLife.toFixed(3)), "h");
+        record("obs-pk-half-life", "Half-life", derived.halfLife, "h");
       }
       break;
     case "pk-confirm-reference":
