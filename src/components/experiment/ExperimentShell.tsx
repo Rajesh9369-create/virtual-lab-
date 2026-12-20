@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { Experiment, ExperimentStageId, Interaction } from "../../engine/types";
 import { EXPERIMENT_STAGES } from "../../engine/types";
 import {
@@ -21,7 +21,7 @@ import {
 import { themeFor } from "../../engine/theme";
 import { pkActions, PK_KEYS } from "../../engine/pharmacokinetics";
 import { dilutionActions } from "../../engine/dilution";
-import { DR_KEYS, effect, occupancy } from "../../engine/pharmacology";
+import { recordDoseResponse } from "../../engine/pharmacology";
 import {
   PKD_KEYS,
   PKD_TIME_MAX,
@@ -390,23 +390,6 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
     });
   }, [immersiveLab, experiment.calculations, calcValues]);
 
-  /** Dose–response parameters read out of simulation state. */
-  function deriveDRParams(values: Record<string, number>) {
-    const p = {
-      concentration: Math.pow(10, values[DR_KEYS.concentration] ?? 0) || 1e-3,
-      emax: values[DR_KEYS.emax] ?? 100,
-      ec50: values[DR_KEYS.ec50] ?? 1,
-      hill: values[DR_KEYS.hill] ?? 1,
-      antagonist: values[DR_KEYS.antagonist] ?? 0,
-      kb: 1,
-    };
-    return {
-      ...p,
-      response: effect(p),
-      occ: occupancy(p),
-    };
-  }
-
   const titrationResult = useMemo(() => {
     if (!titration || experiment.calculations.length === 0) return null;
     const def = experiment.calculations[0];
@@ -423,6 +406,11 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
     });
     return evaluateCalculation(def, inputs);
   }, [titration, experiment.calculations, calcValues]);
+
+  /* Latest simulation values for interactions. The interaction callback is not re-created
+     * on every slider move, so it reads values through this ref to avoid stale parameters. */
+  const drValuesRef = useRef(state.values);
+  drValuesRef.current = state.values;
 
   /* One place defines what every interaction type does. */
   const runInteraction = useCallback(
@@ -450,44 +438,43 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
         return;
       }
 
-      /* Dose–response: sliders write the model parameters. */
+      /* Dose–response: sliders write the model parameters. Confirm buttons only
+         complete their step. Record Response writes every observation from one
+         snapshot of the current state, so the observations always describe the
+         same experimental state. The ref gives the latest values, not a stale
+         closure. */
       if (doseResponse) {
         if (interaction.id === "dr-param" && value !== undefined) {
           dispatch({ type: "SET_VALUE", key: interaction.targetId, value });
           return;
         }
-        const derived = deriveDRParams(state.values);
-        const actions: SimulationAction[] = [];
+        if (interaction.id === "dr-record-response") {
+          const records = recordDoseResponse(drValuesRef.current);
+          if (!records) return; /* invalid state: nothing is recorded */
+          const actions: SimulationAction[] = [];
+          if (!state.completedActions.includes(interaction.id)) {
+            actions.push({
+              type: "COMPLETE_ACTION",
+              interactionId: interaction.id,
+              feedback: { kind: "success", message: "Recorded" },
+            });
+          }
+          for (const r of records) {
+            actions.push({
+              type: "RECORD_OBSERVATION",
+              record: { id: r.id, label: r.label, value: r.value, unit: r.unit, kind: "quantitative", origin: "simulation" },
+            });
+          }
+          actions.forEach(dispatch);
+          return;
+        }
         if (!state.completedActions.includes(interaction.id)) {
-          actions.push({
+          dispatch({
             type: "COMPLETE_ACTION",
             interactionId: interaction.id,
             feedback: { kind: "success", message: "Recorded" },
           });
         }
-        const record = (id: string, label: string, v: number, unit: string) =>
-          actions.push({
-            type: "RECORD_OBSERVATION",
-            record: { id, label, value: v, unit, kind: "quantitative", origin: "simulation" },
-          });
-        switch (interaction.id) {
-          case "dr-confirm-concentration":
-            record("obs-dr-concentration", "Concentration (log)", state.values[DR_KEYS.concentration] ?? 0, "");
-            record("obs-dr-occupancy", "Receptor occupancy", Number((derived.occ * 100).toFixed(1)), "%");
-            break;
-          case "dr-confirm-ec50":
-            record("obs-dr-ec50", "EC50", derived.ec50, "units");
-            break;
-          case "dr-confirm-antagonist":
-            record("obs-dr-antagonist", "Antagonist concentration", derived.antagonist, "units");
-            break;
-          case "dr-record-response":
-            record("obs-dr-response", "Response", Number(derived.response.toFixed(1)), "%");
-            break;
-          default:
-            break;
-        }
-        actions.forEach(dispatch);
         return;
       }
 

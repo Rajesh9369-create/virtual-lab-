@@ -9,6 +9,7 @@
  * returns `null` and reports itself as not connected.
  */
 import type { CalculationDef } from "./types";
+import { DR_KB, apparentEc50 } from "./pharmacology";
 
 /** A single input feeding a calculation. */
 export interface CalculationInput {
@@ -90,19 +91,32 @@ const FORMULAS: Record<string, FormulaFn> = {
   },
 
   /**
-   * E = Emax · C^h / (EC50^h + C^h) — standard Emax (Hill) equation.
+   * E = Emax · C^h / (EC50'^h + C^h) — standard Emax (Hill) equation.
+   * EC50' = EC50 · (1 + [B]/Kb) — competitive antagonist shift, applied with the
+   * same function as the simulation graph. Every input is required; there are
+   * no silent defaults.
    */
   "dose-response-effect": (v) => {
     const emax = v["in-dr-emax"];
     const conc = v["in-dr-concentration"];
     const ec50 = v["in-dr-ec50"];
-    if (emax === undefined || conc === undefined || ec50 === undefined || ec50 <= 0) {
+    const hill = v["in-dr-hill"];
+    const antagonist = v["in-dr-antagonist"];
+    if ([emax, conc, ec50, hill, antagonist].some((x) => x === undefined || !Number.isFinite(x))) {
       return null;
     }
-    const hill = v["in-dr-hill"] ?? 1;
-    const num = Math.pow(conc, hill);
-    const den = Math.pow(ec50, hill) + num;
-    return den > 0 ? toSignificantFigures((emax * num) / den, 4) : null;
+    if (ec50! <= 0 || hill! <= 0 || conc! < 0 || emax! < 0 || antagonist! < 0) return null;
+    const apparent = apparentEc50({
+      concentration: conc!,
+      emax: emax!,
+      ec50: ec50!,
+      hill: hill!,
+      antagonist: antagonist!,
+      kb: DR_KB,
+    });
+    const num = Math.pow(conc!, hill!);
+    const den = Math.pow(apparent, hill!) + num;
+    return den > 0 ? toSignificantFigures((emax! * num) / den, 4) : null;
   },
 
   /**

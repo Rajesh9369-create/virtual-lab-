@@ -4,11 +4,15 @@ import type { ExperimentTheme } from "../../engine/theme";
 import type { SimulationState } from "../../engine/simulation";
 import { deriveProcedure } from "../../engine/procedure";
 import {
-  DR_KEYS,
+  DR_KB,
   DR_RANGES,
   apparentEc50,
   doseResponseCurve,
+  doseResponseIsStale,
+  doseResponseParamsFrom,
+  DR_KEYS,
   effect,
+  isValidDoseResponse,
   occupancy,
   occupiedReceptors,
   type DoseResponseParams,
@@ -99,17 +103,19 @@ export default function DoseResponseLab({
   );
 
   const params: DoseResponseParams = useMemo(
-    () => ({
-      concentration:
-        Math.pow(10, state.values[DR_KEYS.concentration] ?? 0) || 1e-3,
-      emax: state.values[DR_KEYS.emax] ?? DR_RANGES.emax.initial,
-      ec50: state.values[DR_KEYS.ec50] ?? DR_RANGES.ec50.initial,
-      hill: state.values[DR_KEYS.hill] ?? DR_RANGES.hill.initial,
-      antagonist: state.values[DR_KEYS.antagonist] ?? 0,
-      kb: 1,
-    }),
+    () => doseResponseParamsFrom(state.values),
     [state.values]
   );
+  const paramsValid = isValidDoseResponse(params);
+
+  /* The last recording, read from observations, and whether the live
+     parameters have moved away from it. A recording is never changed here. */
+  const recordedMap = useMemo(
+    () => Object.fromEntries(state.observations.map((o) => [o.id, o.value])),
+    [state.observations]
+  );
+  const hasRecording = recordedMap["obs-dr-response"] != null;
+  const stale = doseResponseIsStale(state.values, recordedMap);
 
   /* The curve the student compares against: no antagonist present. */
   const baseline = useMemo(
@@ -370,9 +376,33 @@ export default function DoseResponseLab({
               })}
             </div>
             <p className="mt-3 text-[10px] leading-snug" style={{ color: theme.panel.dim }}>
-              Educational simulation values — the receptor view is a conceptual
-              model of occupancy.
+              Illustrative educational values, not measured or clinically validated.
+              The antagonist Kb is fixed at {DR_KB}. The receptor view is a conceptual model of occupancy.
             </p>
+
+            {/* Record the current state. Observations and the calculation use this recording
+                until it is explicitly recorded again. */}
+            <button
+              type="button"
+              disabled={!paramsValid}
+              onClick={() =>
+                onInteract({ id: "dr-record-response", type: "press", targetId: "dr-response", label: "Record the response" })
+              }
+              className="mt-3 w-full cursor-pointer rounded-xl border px-4 py-2 text-[12.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+              style={{ borderColor: theme.accent, color: theme.accent }}
+            >
+              {hasRecording ? "Record again" : "Record response"}
+            </button>
+            {!paramsValid && (
+              <p role="status" className="mt-2 text-[10.5px] leading-snug" style={{ color: theme.status.bad }}>
+                Recording needs valid values. Adjust the parameters so each is inside its range.
+              </p>
+            )}
+            {paramsValid && stale && (
+              <p role="status" className="mt-2 text-[10.5px] leading-snug" style={{ color: theme.status.warn }}>
+                Parameters changed since your last recording. Observations and the calculation still use the recorded values until you record again.
+              </p>
+            )}
           </div>
 
           <div className="rounded-2xl border p-3.5" style={{ borderColor: theme.panel.border }}>
