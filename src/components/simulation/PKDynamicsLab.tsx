@@ -313,7 +313,7 @@ export default function PKDynamicsLab({
                   value={time}
                   aria-label="Simulation time in hours"
                   onChange={(e) => { setPlaying(false); setTime(Number(e.target.value)); }}
-                  className="mt-1.5 h-6 w-full cursor-pointer appearance-none rounded-full sm:h-2"
+                  className="mt-1.5 h-11 w-full cursor-pointer appearance-none rounded-full touch-pan-y sm:h-2"
                   style={{ background: "rgba(180,170,255,0.16)", accentColor: theme.accent }}
                 />
               </div>
@@ -434,7 +434,7 @@ export default function PKDynamicsLab({
                     <input
                       id={s.key} type="range" min={s.range.min} max={s.range.max} step={s.range.step} value={s.value} disabled={disabled}
                       onChange={(e) => onInteract({ id: "pkd-param", type: "adjust", targetId: s.id, label: s.range.label }, Number(e.target.value))}
-                      className="mt-2 h-6 w-full cursor-pointer appearance-none rounded-full disabled:cursor-not-allowed disabled:opacity-40 sm:h-2"
+                      className="mt-2 h-11 w-full cursor-pointer appearance-none rounded-full touch-pan-y disabled:cursor-not-allowed disabled:opacity-40 sm:h-2"
                       style={{ background: "rgba(180,170,255,0.16)", accentColor: theme.accent }}
                     />
                   </div>

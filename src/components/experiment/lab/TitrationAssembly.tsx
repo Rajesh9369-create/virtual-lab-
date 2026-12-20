@@ -21,6 +21,8 @@ type Props = {
   actionFor: (item: BenchItem) => string;
   /** Extra per-object highlight colours — used by the viva to reveal answers. */
   highlights?: Record<string, string>;
+  /** Portrait phones: the lab shows the flask state as a compact overlay instead. */
+  compactFlask?: boolean;
 };
 
 /** Keeps a readout's text readable inside the scaled canvas. */
@@ -58,6 +60,7 @@ export default function TitrationAssembly({
   onSelectObject,
   actionFor,
   highlights,
+  compactFlask = false,
 }: Props) {
   const t = theme;
   const burette = items.find((i) => i.id === "app-burette");
@@ -316,6 +319,7 @@ export default function TitrationAssembly({
       </span>
 
       {/* ---------------- flask state ---------------- */}
+      {!compactFlask && (
       <span className="absolute top-[566px] left-[calc(50%-330px)]">
         <CounterScale scale={scale} origin="right center">
           <div
@@ -356,6 +360,7 @@ export default function TitrationAssembly({
           </div>
         </CounterScale>
       </span>
+      )}
 
       {view.atEndpoint && (
         <span

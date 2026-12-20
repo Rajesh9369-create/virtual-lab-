@@ -368,7 +368,7 @@ export default function DoseResponseLab({
                       onChange={(e) =>
                         onInteract({ id: "dr-param", type: "adjust", targetId: s.id, label: s.range.label }, Number(e.target.value))
                       }
-                      className="mt-2 h-6 w-full cursor-pointer appearance-none rounded-full sm:h-2"
+                      className="mt-2 h-11 w-full cursor-pointer appearance-none rounded-full touch-pan-y sm:h-2"
                       style={{ background: "rgba(255,200,230,0.16)", accentColor: theme.accent }}
                     />
                   </div>

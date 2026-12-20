@@ -159,14 +159,14 @@ export default function Subject({
 
       {/* Subject body */}
       <div className="border-t border-clay/70">
-        <div className="container grid gap-10 pb-20 lg:grid-cols-[200px_1fr] lg:gap-16 lg:pb-28">
+        <div className="container grid min-w-0 grid-cols-1 gap-10 pb-20 lg:grid-cols-[200px_1fr] lg:gap-16 lg:pb-28">
           {/* Mobile section nav */}
-          <div className="lg:hidden">
+          <div className="min-w-0 lg:hidden">
             <SubjectNav />
           </div>
 
           {/* Desktop rail */}
-          <aside className="hidden lg:block">
+          <aside className="hidden min-w-0 lg:block">
             <div className="sticky top-[110px]">
               <SubjectNav />
             </div>

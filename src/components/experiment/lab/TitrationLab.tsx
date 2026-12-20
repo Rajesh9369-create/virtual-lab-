@@ -7,7 +7,7 @@ import type {
 } from "../../../engine/types";
 import type { SimulationState } from "../../../engine/simulation";
 import type { TitrationView } from "../../../engine/titration";
-import { TITRATION_KEYS } from "../../../engine/titration";
+import { TITRATION_KEYS, PHASE_LABEL } from "../../../engine/titration";
 import type { ExperimentTheme } from "../../../engine/theme";
 import { deriveProcedure } from "../../../engine/procedure";
 import { anim, useFitScale } from "./anim";
@@ -206,7 +206,7 @@ export default function TitrationLab({
         : theme.panel.muted;
 
   return (
-    <div className="flex h-[calc(100dvh-76px)] min-h-[520px] w-full flex-col overflow-hidden">
+    <div className="flex min-h-[calc(100dvh-76px)] w-full flex-col lg:h-[calc(100dvh-76px)] lg:min-h-[520px] lg:overflow-hidden">
       {/* ================= TOP BAR ================= */}
       <div
         className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 sm:px-5"
@@ -290,11 +290,11 @@ export default function TitrationLab({
       </div>
 
       {/* ================= WORKSPACE ================= */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid min-w-0 flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* ---------- the laboratory ---------- */}
         <LabEnvironment
           theme={theme}
-          className="relative min-h-[280px] overflow-hidden"
+          className="relative h-[min(52dvh,460px)] min-h-[300px] min-w-0 overflow-hidden lg:h-auto lg:min-h-[280px]"
           label="Laboratory bench with the burette, stand, conical flask and reagents"
         >
           <div ref={fitRef} className="absolute inset-0">
@@ -309,6 +309,7 @@ export default function TitrationLab({
               items={items}
               onSelectObject={handleSelect}
               actionFor={actionFor}
+              compactFlask={portrait}
             />
 
             {/* bench objects, receding when they are not the target */}
@@ -336,6 +337,21 @@ export default function TitrationLab({
             </div>
           </div>
 
+          {/* flask state, compact form on portrait phones (the full card is clipped there) */}
+          {portrait && (
+            <div
+              className="pointer-events-none absolute left-2 top-2 z-10 rounded-xl border px-2.5 py-1.5 backdrop-blur-md"
+              style={{ background: theme.panel.background, borderColor: theme.panel.border }}
+            >
+              <p className="font-mono text-[8px] uppercase tracking-[0.2em]" style={{ color: theme.panel.dim }}>
+                Flask
+              </p>
+              <p className="text-[12px] font-semibold leading-tight tabular-nums" style={{ color: theme.panel.text }}>
+                {PHASE_LABEL[view.phase]} · {view.flaskVolume > 0 ? `${view.flaskVolume.toFixed(2)} mL` : "empty"}
+              </p>
+            </div>
+          )}
+
           {/* the chemical equation, always in view */}
           <div
             className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center pb-1.5"
@@ -359,7 +375,7 @@ export default function TitrationLab({
 
         {/* ---------- live data panel ---------- */}
         <aside
-          className="scroll-thin flex min-h-0 flex-col gap-3 overflow-y-auto border-l p-3 sm:p-4"
+          className="scroll-thin flex min-w-0 flex-col gap-3 border-t p-3 sm:p-4 lg:min-h-0 lg:overflow-y-auto lg:border-l lg:border-t-0"
           style={{
             background: theme.panel.background,
             borderColor: theme.panel.border,
@@ -426,7 +442,7 @@ export default function TitrationLab({
                 type="button"
                 onClick={() => onInteract(primaryInteraction)}
                 disabled={isFinalRecord && (!view.finished || view.phase === "overshot")}
-                className="mt-3 w-full cursor-pointer rounded-xl px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+                className="mt-3 min-h-[44px] w-full cursor-pointer rounded-xl px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
                 style={{
                   background: theme.accent,
                   color: "#fff",
@@ -784,7 +800,7 @@ export default function TitrationLab({
                   onInteract(titrateInteraction, Number(e.target.value));
                 }}
                 onPointerDown={indicateFlow}
-                className="mt-2.5 h-6 w-full cursor-pointer appearance-none rounded-full sm:h-2"
+                className="mt-2.5 h-11 w-full cursor-pointer appearance-none rounded-full touch-pan-y sm:h-2"
                 style={{
                   background: "rgba(190,220,255,0.14)",
                   accentColor: theme.accent,

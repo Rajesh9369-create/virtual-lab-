@@ -602,7 +602,7 @@ export default function DilutionLab({
                         s.onValue(Number(e.target.value))
                       )
                     }
-                    className="mt-1.5 h-6 w-full cursor-pointer appearance-none rounded-full sm:h-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="mt-1.5 h-11 w-full cursor-pointer appearance-none rounded-full touch-pan-y sm:h-2 disabled:cursor-not-allowed disabled:opacity-50"
                     style={{
                       background: "rgba(255,214,160,0.16)",
                       accentColor: theme.accent,
@@ -681,7 +681,7 @@ export default function DilutionLab({
                 onChange={(e) =>
                   onInteract(aliquotInteraction, Number(e.target.value))
                 }
-                className="mt-1.5 h-6 w-full cursor-pointer appearance-none rounded-full sm:h-2"
+                className="mt-1.5 h-11 w-full cursor-pointer appearance-none rounded-full touch-pan-y sm:h-2"
                 style={{
                   background: "rgba(255,214,160,0.16)",
                   accentColor: theme.accent,
