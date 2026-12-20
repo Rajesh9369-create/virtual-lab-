@@ -35,6 +35,10 @@ type Props = {
    *  parent saves COMPLETE runs (once per runId) and may keep INCOMPLETE ones
    *  as in-progress evidence. A retake arrives with a new runId. */
   onRun?: (run: { runId: string; score: VivaScore }) => void;
+  /** True for a practical experiment whose current attempt is not creditable.
+   *  A complete viva is then NOT recorded as an assessment; the completion
+   *  screen must say so rather than claim it was recorded. */
+  practicalNotCredited?: boolean;
 };
 
 function newRunId(): string {
@@ -48,6 +52,7 @@ export default function VivaEngine({
   theme,
   onExit,
   onReview,
+  practicalNotCredited = false,
   onRun,
 }: Props) {
   const [viva, dispatch] = useReducer(
@@ -190,7 +195,7 @@ export default function VivaEngine({
                     className="font-mono text-[9.5px] uppercase tracking-[0.2em]"
                     style={{ color: theme.panel.dim }}
                   >
-                    Status · {COMPLETION_LABEL[score.completion]}
+                    Status · {score.completion === "COMPLETE" && practicalNotCredited ? "Not counted" : COMPLETION_LABEL[score.completion]}
                   </p>
                 </div>
               </div>
@@ -334,9 +339,11 @@ export default function VivaEngine({
                 className="mt-6 text-[10.5px] leading-relaxed"
                 style={{ color: theme.panel.dim }}
               >
-                {score.completion === "COMPLETE"
-                  ? "Recorded on this device as a completed assessment. A retake is saved as a separate attempt and does not change your first-attempt answers."
-                  : "Not a completed assessment. Answer every question to complete it."}
+                {score.completion !== "COMPLETE"
+                  ? "Not a completed assessment. Answer every question to complete it."
+                  : practicalNotCredited
+                    ? "Not counted toward completion: this attempt's measurement and calculation are not both validated yet. Repeat the practical and take the viva again. Nothing has been recorded as a completed assessment."
+                    : "Recorded on this device as a completed assessment. A retake is saved as a separate attempt and does not change your first-attempt answers."}
               </p>
             </div>
           </div>

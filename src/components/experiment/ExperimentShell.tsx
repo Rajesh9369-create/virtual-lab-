@@ -869,6 +869,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           bank={vivaBank}
           state={state}
           theme={theme}
+          practicalNotCredited={practicalNotCredited}
           onExit={() => {
             setStage("result");
             window.scrollTo({ top: 0, behavior: "smooth" });
