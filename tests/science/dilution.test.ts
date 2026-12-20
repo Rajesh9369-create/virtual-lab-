@@ -360,4 +360,46 @@ test("physical bounds hold for every combination: flask fill ≤ 100, stock neve
   }
 });
 
+/* ------------------------------------------- full selectable enumeration */
+
+test("all selectable combinations: 3 vessels × 46 targets = 138 grid pairs; exactly 108 within the pipette", () => {
+  const all: { v: number; c: number; a: number }[] = [];
+  for (const v of model.vesselVolumes)
+    for (let k = 0; k <= 45; k++) {
+      const c = Number((model.targetConcentration.min + k * model.targetConcentration.step).toFixed(6));
+      all.push({ v, c, a: requiredAliquot(model, c, v) });
+    }
+  assert.equal(all.length, 138);
+  const feasible = all.filter((x) => x.a >= model.aliquotRange.min - 1e-9 && x.a <= model.aliquotRange.max + 1e-9);
+  assert.equal(feasible.length, 108, "the engine's selectable set is the in-range subset");
+  assert.equal(selectableScenarios(model).length, 108);
+});
+
+test("every selectable aliquot sits on the 0.5 mL pipette resolution and inside 1–50 mL", () => {
+  for (const s of selectableScenarios(model)) {
+    assert.ok(s.aliquot >= model.aliquotRange.min - 1e-9 && s.aliquot <= model.aliquotRange.max + 1e-9, `${s.targetConcentration}@${s.finalVolume}`);
+    const steps = s.aliquot / model.aliquotRange.step;
+    assert.ok(Math.abs(steps - Math.round(steps)) < 1e-6, `off the 0.5 mL grid: ${s.aliquot}`);
+  }
+});
+
+test("the 30 excluded combinations are exactly those that need more than 50 mL of stock", () => {
+  const excluded: string[] = [];
+  for (const v of model.vesselVolumes)
+    for (let k = 0; k <= 45; k++) {
+      const c = Number((model.targetConcentration.min + k * model.targetConcentration.step).toFixed(6));
+      if (requiredAliquot(model, c, v) > model.aliquotRange.max + 1e-9) excluded.push(`${c}@${v}`);
+    }
+  assert.equal(excluded.length, 30);
+  assert.ok(excluded.every((e) => e.endsWith("@250")), "all infeasible cases are at 250 mL");
+  assert.equal(maxTargetConcentration(model, 250), 0.2, "highest selectable concentration at 250 mL");
+  assert.equal(maxTargetConcentration(model, 50), 0.5);
+  assert.equal(maxTargetConcentration(model, 100), 0.5);
+});
+
+test("vessel sizes are only the three graduated flasks; 150 mL and 200 mL are not selectable", () => {
+  assert.deepEqual([...model.vesselVolumes], [50, 100, 250]);
+  assert.equal(nearestVessel(model, 150), 100);
+});
+
 runAll();
