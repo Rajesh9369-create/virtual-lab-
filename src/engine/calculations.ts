@@ -66,7 +66,7 @@ const FORMULAS: Record<string, FormulaFn> = {
   },
 
   /**
-   * t(1/2) = 0.693 · V / CL — standard one-compartment pharmacokinetics.
+   * t(1/2) = ln 2 · V / CL — standard one-compartment pharmacokinetics.
    */
   "pk-half-life": (v) => {
     const volume = v["in-pk-volume"];
@@ -74,7 +74,7 @@ const FORMULAS: Record<string, FormulaFn> = {
     if (volume === undefined || clearance === undefined || clearance === 0) {
       return null;
     }
-    return toSignificantFigures((0.693 * volume) / clearance, 4);
+    return toSignificantFigures((Math.LN2 * volume) / clearance, 4);
   },
 
   /**

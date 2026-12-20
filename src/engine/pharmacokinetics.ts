@@ -6,8 +6,13 @@
  * model with first-order elimination:
  *
  *   C(t) = (Dose / V) · e^(−kt)      where k = CL / V
- *   t½   = 0.693 / k
- *   AUC  = Dose / CL
+ *   t½   = ln 2 / k
+ *   AUC  = Dose / CL                 (AUC from time 0 to infinity)
+ *
+ * Assumptions, stated for the learner: a single intravenous bolus given at
+ * t = 0, instantaneous distribution into one compartment, and first-order
+ * elimination. Real drugs may need more compartments, infusions or a
+ * multiple-dose regimen, none of which is modelled here.
  *
  * Parameter ranges are educational simulation ranges, never clinical guidance.
  */
@@ -30,12 +35,19 @@ export interface PKDerived {
   k: number;
   /** Initial concentration, Dose / V. */
   c0: number;
-  /** Elimination half-life, 0.693 / k. */
+  /** Elimination half-life, ln 2 / k (hours). */
   halfLife: number;
-  /** Area under the curve, Dose / CL. */
+  /** Area under the curve from 0 to infinity, Dose / CL (mg·h/L). */
   auc: number;
-  /** Time to fall below the reference concentration, hours. */
-  timeBelowReference: number | null;
+  /**
+   * Time for the concentration to FALL TO the reference, hours: the first t
+   * with C(t) = reference, solved as ln(C0 / reference) / k.
+   *  - 0 when C0 is already at or below the reference at dosing.
+   *  - null when the reference is not positive, or the profile has not fallen
+   *    to it by the end of the plotted range (timeMax).
+   * This is a crossing time. It is NOT the total time spent below the reference.
+   */
+  timeToReference: number | null;
   points: PKPoint[];
   /** Maximum concentration on the plotted range. */
   cMax: number;
@@ -72,7 +84,7 @@ export function derivePK(
 
   const k = volume > 0 ? clearance / volume : 0;
   const c0 = volume > 0 ? dose / volume : 0;
-  const halfLife = k > 0 ? 0.693 / k : Infinity;
+  const halfLife = k > 0 ? Math.LN2 / k : Infinity;
   const auc = clearance > 0 ? dose / clearance : Infinity;
 
   const points: PKPoint[] = [];
@@ -84,13 +96,17 @@ export function derivePK(
 
   const cMax = points.reduce((m, p) => Math.max(m, p.c), 0);
 
-  let timeBelowReference: number | null = null;
-  if (reference > 0 && c0 > reference && k > 0) {
-    const t = Math.log(c0 / reference) / k;
-    timeBelowReference = t <= model.timeMax ? t : null;
+  let timeToReference: number | null = null;
+  if (reference > 0 && k > 0) {
+    if (c0 <= reference) {
+      timeToReference = 0;
+    } else {
+      const t = Math.log(c0 / reference) / k;
+      timeToReference = t <= model.timeMax ? t : null;
+    }
   }
 
-  return { k, c0, halfLife, auc, timeBelowReference, points, cMax };
+  return { k, c0, halfLife, auc, timeToReference, points, cMax };
 }
 
 /** Concentration at a specific time. */

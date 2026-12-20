@@ -33,6 +33,7 @@ import {
   PKD_KEYS,
   PKD_TIME_MAX,
   derivePKDynamics as derivePKD,
+  halfLifeFrom,
 } from "../../engine/pkDynamics";
 import PKLab from "./lab/PKLab";
 import DoseResponseLab from "../simulation/DoseResponseLab";
@@ -492,6 +493,12 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
      from an earlier render must never decide what a recorded reading contains. */
   const dilutionStateRef = useRef(state);
   dilutionStateRef.current = state;
+  /* Pharmacokinetics read the latest state the same way. Recording a reading uses the
+     parameters on screen at the moment of the press, never a closure from an earlier render. */
+  const pkStateRef = useRef(state);
+  pkStateRef.current = state;
+  const pkdStateRef = useRef(state);
+  pkdStateRef.current = state;
 
   /* One place defines what every interaction type does. */
   const runInteraction = useCallback(
@@ -515,7 +522,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           if (key) dispatch({ type: "SET_VALUE", key, value });
           return;
         }
-        pkActions(interaction, value, state, pk).forEach(dispatch);
+        pkActions(interaction, value, pkStateRef.current, pk).forEach(dispatch);
         return;
       }
 
@@ -569,8 +576,17 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           dispatch({ type: "SET_VALUE", key: "pkd-route", value: value ?? 1 });
           return;
         }
+        /* Latest parameters, read from the ref so a reading always matches the screen. */
+        const liveState = pkdStateRef.current;
+        const pkdLive = {
+          route: ((liveState.values["pkd-route"] ?? 1) === 0 ? "IV_BOLUS" : "ORAL") as "IV_BOLUS" | "ORAL",
+          dose: liveState.values[PKD_KEYS.dose] ?? 500,
+          volume: liveState.values[PKD_KEYS.volume] ?? 25,
+          ka: liveState.values[PKD_KEYS.ka] ?? 1,
+          ke: liveState.values[PKD_KEYS.ke] ?? 0.15,
+        };
         const actions: SimulationAction[] = [];
-        if (!state.completedActions.includes(interaction.id)) {
+        if (!liveState.completedActions.includes(interaction.id)) {
           actions.push({
             type: "COMPLETE_ACTION",
             interactionId: interaction.id,
@@ -587,19 +603,21 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             record("obs-pkd-route", "Route", (state.values["pkd-route"] ?? 1) === 0 ? "IV bolus" : "Oral");
             break;
           case "pkd-confirm-dose":
-            record("obs-pkd-dose", "Dose", state.values[PKD_KEYS.dose] ?? 500, "mg");
+            record("obs-pkd-dose", "Dose", pkdLive.dose, "mg");
+            record("obs-pkd-volume", "Volume of distribution", pkdLive.volume, "L");
             break;
           case "pkd-confirm-rates":
-            record("obs-pkd-half-life", "Half-life", Number((0.693 / (state.values[PKD_KEYS.ke] ?? 0.15)).toFixed(1)), "h");
+            record("obs-pkd-ke", "Elimination rate constant", pkdLive.ke, "1/h");
+            record("obs-pkd-half-life", "Half-life", Number(halfLifeFrom(pkdLive.ke).toFixed(1)), "h");
             break;
           case "pkd-run":
           case "pkd-record": {
             const p = {
-              route: (state.values["pkd-route"] ?? 1) === 0 ? ("IV_BOLUS" as const) : ("ORAL" as const),
-              dose: state.values[PKD_KEYS.dose] ?? 500,
-              volume: state.values[PKD_KEYS.volume] ?? 25,
-              ka: state.values[PKD_KEYS.ka] ?? 1,
-              ke: state.values[PKD_KEYS.ke] ?? 0.15,
+              route: pkdLive.route,
+              dose: pkdLive.dose,
+              volume: pkdLive.volume,
+              ka: pkdLive.ka,
+              ke: pkdLive.ke,
             };
             const derived = derivePKD(p, PKD_TIME_MAX);
             record("obs-pkd-cmax", "Cmax", Number(derived.cmax.toFixed(2)), "mg/L");

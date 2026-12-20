@@ -623,7 +623,7 @@ export const PK_EXPERIMENT: Experiment = {
       id: "calc-pk-half-life",
       label: "Half-life",
       formulaKey: "pk-half-life",
-      expression: "t½ = 0.693 × V ÷ CL",
+      expression: "t½ = ln 2 × V ÷ CL",
       inputs: [
         { id: "in-pk-volume", label: "Volume of distribution", unit: "L", fromObservationId: "obs-pk-volume", required: true },
         { id: "in-pk-clearance", label: "Clearance", unit: "L/h", fromObservationId: "obs-pk-clearance", required: true },
