@@ -51,20 +51,41 @@ export function createSupabaseBackend(
     },
 
     async signUp(email, password, displayName) {
+      // The database creates the profile inside the sign-up (migration 0003).
+      // The browser never sends a role. Metadata cannot choose one.
       const { data, error } = await client.auth.signUp({
         email,
         password,
+        options: { data: { display_name: displayName } },
       });
       if (error) throw error;
       if (!data.user) throw new Error("Sign-up did not return a user");
 
-      await client.from("profiles").upsert({
-        user_id: data.user.id,
-        display_name: displayName,
-        role: "STUDENT",
-      });
+      // With confirmation enabled, Supabase returns no identities for an
+      // address that is already registered.
+      if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error("An account with this email already exists. Sign in instead.");
+      }
 
-      return { userId: data.user.id };
+      // No session means email confirmation is pending. The profile still exists.
+      if (!data.session) {
+        return { userId: data.user.id, needsEmailConfirmation: true };
+      }
+
+      // A session exists, so the profile must be readable. Fail loudly if not.
+      const { data: profileRow, error: profileError } = await client
+        .from("profiles")
+        .select("user_id")
+        .eq("user_id", data.user.id)
+        .maybeSingle();
+      if (profileError) throw profileError;
+      if (!profileRow) {
+        throw new Error(
+          "Your account was created, but your profile could not be set up. Please contact an administrator."
+        );
+      }
+
+      return { userId: data.user.id, needsEmailConfirmation: false };
     },
 
     async signIn(email, password) {
@@ -112,16 +133,19 @@ export function createSupabaseBackend(
     },
 
     async upsertProfile(userId, patch) {
-      const row: Record<string, unknown> = { user_id: userId };
+      // Students may update only their personal fields (migration 0003).
+      // Profiles are created by the database, so this is a plain UPDATE.
+      // Role and user_id are never sent.
+      const row: Record<string, unknown> = {};
       if (patch.displayName !== undefined) row.display_name = patch.displayName;
       if (patch.pharmdYear !== undefined) row.pharmd_year = patch.pharmdYear;
       if (patch.avatarUrl !== undefined) row.avatar_url = patch.avatarUrl;
 
-      const { data, error } = await client
-        .from("profiles")
-        .upsert(row)
-        .select()
-        .single();
+      const query = client.from("profiles");
+      const { data, error } =
+        Object.keys(row).length === 0
+          ? await query.select().eq("user_id", userId).single()
+          : await query.update(row).eq("user_id", userId).select().single();
       if (error) throw error;
 
       return {

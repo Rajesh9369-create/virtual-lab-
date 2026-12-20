@@ -211,7 +211,7 @@ create index simulations_status_idx on simulations (content_status);
 -- Content: references and pharmacopoeial evidence
 -- ---------------------------------------------------------------------
 
-create table references (
+create table "references" (
   id             text primary key,
   title          text not null,
   source_type    text not null,
@@ -236,17 +236,17 @@ create table references (
   )
 );
 
-create index references_status_idx on references (status);
+create index references_status_idx on "references" (status);
 
 create table experiment_references (
   experiment_id text not null references experiments (id) on delete cascade,
-  reference_id  text not null references references (id) on delete cascade,
+  reference_id  text not null references "references" (id) on delete cascade,
   primary key (experiment_id, reference_id)
 );
 
 create table subject_references (
   subject_id  text not null references subjects (id) on delete cascade,
-  reference_id text not null references references (id) on delete cascade,
+  reference_id text not null references "references" (id) on delete cascade,
   primary key (subject_id, reference_id)
 );
 
@@ -265,7 +265,7 @@ create table viva_questions (
   explanation    text not null default '',
   difficulty     text not null default 'FOUNDATION'
                  check (difficulty in ('FOUNDATION','UNDERSTANDING','APPLICATION','ANALYSIS')),
-  reference_id   text references references (id) on delete set null,
+  reference_id   text references "references" (id) on delete set null,
   version        integer not null default 1,
   verification_status verification_status not null default 'VERIFICATION_REQUIRED',
   content_status content_status not null default 'DRAFT',
