@@ -43,15 +43,20 @@ import { ACTIVITY_BY_EXPERIMENT_ID } from "../../data/clinicalActivities";
 import DilutionLab from "./lab/DilutionLab";
 import DilutionCalculate, { STUDENT_ALIQUOT_ID } from "./dilution/DilutionCalculate";
 import DilutionResult from "./dilution/DilutionResult";
+import { dilutionEvidence, titrationEvidence } from "../../progress/practical";
 import { LabCalculate, LabInterpret, LabObserve, LabResult } from "./lab/StagePanels";
 import VivaEngine from "../viva/VivaEngine";
 import { vivaBankFor } from "../../data/viva";
 import {
+  clearAttempt,
   recordEvent,
+  recordPracticalEvidence,
   recordProcedureCompleted,
   recordStage,
   recordViva,
+  useProgress,
 } from "../../progress/store";
+import { isPracticalExperiment } from "../../progress/practical";
 import EvidencePanel from "../evidence/EvidencePanel";
 import { referencesForExperiment } from "../../data/references";
 import type { VivaScore } from "../../engine/viva";
@@ -315,8 +320,40 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
     if (procedureDone) recordProcedureCompleted(experiment.id);
   }, [procedureDone, experiment.id]);
 
+  /* Practical evidence mirrors the attempt on screen. It is re-derived from the live
+     state on every change, so it always describes the current attempt, and is credited
+     only when the simulated measurement AND the learner's typed calculation are both
+     validated. Automatic working and visiting Result never count. */
+  /* Shown on the viva summary: a practical run is not counted until the attempt's
+     measurement and typed calculation are both validated. */
+  const progressNow = useProgress();
+  const practicalNotCredited =
+    isPracticalExperiment(experiment.id) &&
+    progressNow.practicalEvidence[experiment.id]?.creditable !== true;
+
+  useEffect(() => {
+    if (!titration && !dilution) return;
+    if (titration) {
+      recordPracticalEvidence(
+        titrationEvidence({
+          experimentId: experiment.id,
+          now: Date.now(),
+          procedureComplete: procedureDone,
+          model: titration,
+          observations: state.observations,
+          typedAnswer: calcValues["student-answer"] ?? "",
+          titrantConcentrationEntered: calcValues["in-titrant-concentration"] ?? "",
+        })
+      );
+    }
+  }, [titration, dilution, experiment.id, procedureDone, state.observations, calcValues]);
+
+
   /** Full restart — simulation, apparatus, measurements, guidance, stage. */
   const restartExperiment = useCallback(() => {
+    /* Restart clears this attempt's practical evidence and incomplete viva, but
+       keeps completed history and mastery. */
+    clearAttempt(experiment.id);
     dispatch({ type: "RESET" });
     setCalcValues({});
     setVivaResult(null);
@@ -325,7 +362,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
       "(prefers-reduced-motion: reduce)"
     ).matches;
     window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
-  }, []);
+  }, [experiment.id]);
 
   /** Can the learner leave the bench for the next stage? */
   const canContinue = useMemo(() => {
@@ -435,6 +472,13 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
       }
     );
   }, [dilution, state.values, state.flags, calcValues]);
+
+  useEffect(() => {
+    if (!dilution || !dilutionAssessment) return;
+    recordPracticalEvidence(
+      dilutionEvidence(experiment.id, Date.now(), procedureDone, dilutionAssessment)
+    );
+  }, [dilution, dilutionAssessment, experiment.id, procedureDone]);
 
   /* Latest simulation values for interactions. The interaction callback is not re-created
      * on every slider move, so it reads values through this ref to avoid stale parameters. */
@@ -837,6 +881,15 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
                 {vivaResult.answered} of {vivaResult.assigned} answered · first-try accuracy{" "}
                 {vivaResult.accuracy.toFixed(0)}%
               </p>
+              {practicalNotCredited ? (
+                <p
+                  className="mt-3 max-w-sm text-[11.5px] leading-relaxed"
+                  style={{ color: theme.panel.dim }}
+                >
+                  Not counted toward completion: this attempt's measurement and
+                  calculation are not both validated yet. Repeat the practical and take the viva again.
+                </p>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setStage("viva")}

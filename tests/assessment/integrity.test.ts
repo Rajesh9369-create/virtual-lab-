@@ -398,7 +398,7 @@ test("unvalidated calculation evidence is never recorded as success", () => {
   // never supplies one. Only procedure and assessment evidence are stored.
   const p = applyProcedureCompleted(EMPTY_PROGRESS, "synthetic-experiment", baseNow);
   const keys = Object.keys(p).sort();
-  assert.deepEqual(keys, ["assessmentInProgress", "events", "experimentStages", "lastActivity", "mastery", "procedureCompleted", "vivas"].sort());
+  assert.deepEqual(keys, ["assessmentInProgress", "events", "experimentStages", "lastActivity", "mastery", "practicalEvidence", "procedureCompleted", "vivas"].sort());
   assert.ok(!JSON.stringify(p).includes("calculation"), "no calculation success is stored");
 });
 

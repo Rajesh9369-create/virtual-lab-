@@ -315,6 +315,10 @@ export function titrationActions(
   }
 
   if (interaction.id === "tit-titrate") {
+    /* Once the final reading is recorded the titration is locked for this attempt,
+       so a recorded endpoint cannot be overshot afterwards. Repeat resets it. */
+    const finalRecorded = state.observations.some((o) => o.id === OBS.used && o.value !== null);
+    if (finalRecorded) return [];
     /* Reject impossible burette settings outright. */
     if (value === undefined || !Number.isFinite(value)) return [];
     if (value < 0 || value > model.buretteCapacity) return [];

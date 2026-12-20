@@ -13,11 +13,12 @@ if (!existsSync(esbuild)) {
   process.exit(1);
 }
 const dir = mkdtempSync(join(tmpdir(), "assessment-tests-"));
-const out = join(dir, "integrity.mjs");
+for (const suite of ["integrity", "practical"]) {
+const out = join(dir, `${suite}.mjs`);
 execFileSync(
   esbuild,
   [
-    join(root, "tests/assessment/integrity.test.ts"),
+    join(root, `tests/assessment/${suite}.test.ts`),
     "--bundle",
     "--platform=node",
     "--format=esm",
@@ -34,3 +35,4 @@ execFileSync(
   { cwd: root, stdio: "inherit" }
 );
 execFileSync(process.execPath, [out], { stdio: "inherit" });
+}

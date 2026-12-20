@@ -106,6 +106,10 @@ export interface VivaRunRecord {
   /** Only COMPLETE runs are stored in history. */
   completion: "COMPLETE";
   mastery: MasteryOutcome;
+  /** Practical experiments only: true when this run was recorded while the attempt's
+   *  practical evidence was creditable. Runs without it (including all runs saved
+   *  before practical evidence existed) are not verified mastery. */
+  practicalCredit?: boolean;
   assigned: number;
   answered: number;
   unanswered: number;
@@ -150,6 +154,29 @@ export interface AssessmentInProgress {
   unassessed: string[];
 }
 
+/**
+ * Practical evidence for the CURRENT attempt of one practical experiment.
+ * Written from the live simulation state, so it always describes the attempt
+ * on screen. Cleared on restart. Creditable only when the simulated measurement
+ * AND the learner's own typed calculation are both validated.
+ */
+export interface PracticalEvidence {
+  experimentId: string;
+  recordedAt: number;
+  /** Every required procedure step was completed. Participation only. */
+  procedureComplete: boolean;
+  /** The simulated measurement is validated (endpoint correctly reached, transfer within tolerance). */
+  measurementValidated: boolean;
+  /** The learner's own typed calculation is validated (arithmetic correct for their readings). */
+  calculationValidated: boolean;
+  /** Short machine code for the measurement, e.g. "correct", "not-endpoint", "overshot", "measurement-error". */
+  measurementCode: string;
+  /** Short machine code for the calculation, e.g. "correct", "calculation-error", "incomplete", "invalid-input". */
+  calculationCode: string;
+  /** measurementValidated AND calculationValidated AND procedureComplete. */
+  creditable: boolean;
+}
+
 export interface StudentProgress {
   events: LearningEvent[];
   mastery: Record<string, MasteryRecord>;
@@ -161,6 +188,8 @@ export interface StudentProgress {
   experimentStages: Record<string, string>;
   /** experimentId → procedure fully completed (every required step). */
   procedureCompleted: Record<string, number>;
+  /** experimentId → practical evidence for the current attempt (practical experiments only). */
+  practicalEvidence: Record<string, PracticalEvidence>;
   lastActivity: number | null;
 }
 
@@ -171,5 +200,6 @@ export const EMPTY_PROGRESS: StudentProgress = {
   assessmentInProgress: {},
   experimentStages: {},
   procedureCompleted: {},
+  practicalEvidence: {},
   lastActivity: null,
 };

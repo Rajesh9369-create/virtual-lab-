@@ -18,8 +18,10 @@
  */
 import type { ConceptOutcomeStatus, VivaScore } from "../engine/viva";
 import { masteryFor, NOT_YET_EVALUATED } from "../engine/viva";
+import { isPracticalExperiment, practicalEvidenceAllows } from "./practical";
 import {
   EMPTY_PROGRESS,
+  type PracticalEvidence,
   type AssessmentInProgress,
   type ExperimentProgressStatus,
   type LegacyVivaRecord,
@@ -37,8 +39,68 @@ export interface VivaRunInput {
   experimentId: string;
   runId: string;
   score: VivaScore;
+  /** Practical experiments: the attempt's practical evidence was creditable. */
+  practicalCredit?: boolean;
   /** Per-concept breakdown is taken from score.concepts. */
   now: number;
+}
+
+/** Store the practical evidence for the current attempt. Replaces any earlier
+ *  evidence for the same experiment, so evidence never outlives its attempt. */
+export function applyPracticalEvidence(
+  progress: StudentProgress,
+  evidence: PracticalEvidence
+): StudentProgress {
+  const previous = progress.practicalEvidence[evidence.experimentId];
+  if (
+    previous &&
+    previous.creditable === evidence.creditable &&
+    previous.measurementCode === evidence.measurementCode &&
+    previous.calculationCode === evidence.calculationCode &&
+    previous.procedureComplete === evidence.procedureComplete
+  ) {
+    return progress;
+  }
+  return {
+    ...progress,
+    practicalEvidence: { ...progress.practicalEvidence, [evidence.experimentId]: evidence },
+    lastActivity: evidence.recordedAt,
+  };
+}
+
+/** Restart: clears ACTIVE attempt evidence only (current practical evidence and
+ *  any incomplete viva of this attempt). Completed history, mastery, events and
+ *  procedure participation are kept. */
+export function clearActiveAttempt(
+  progress: StudentProgress,
+  experimentId: string
+): StudentProgress {
+  const hasEvidence = progress.practicalEvidence[experimentId] !== undefined;
+  const hasInProgress = progress.assessmentInProgress[experimentId] !== undefined;
+  if (!hasEvidence && !hasInProgress) return progress;
+  const practicalEvidence = { ...progress.practicalEvidence };
+  delete practicalEvidence[experimentId];
+  const assessmentInProgress = { ...progress.assessmentInProgress };
+  delete assessmentInProgress[experimentId];
+  return { ...progress, practicalEvidence, assessmentInProgress };
+}
+
+/** Viva recording with the practical gate. For a practical experiment, a run
+ *  counts as a completed assessment only if the current attempt's practical
+ *  evidence is creditable. Otherwise it is kept only as in-progress evidence. */
+export function applyGatedVivaRun(progress: StudentProgress, input: VivaRunInput): StudentProgress {
+  const allowed = practicalEvidenceAllows(
+    input.experimentId,
+    progress.practicalEvidence[input.experimentId]
+  );
+  if (input.score.completion !== "COMPLETE") return applyVivaRun(progress, input);
+  if (allowed) return applyVivaRun(progress, { ...input, practicalCredit: true });
+  /* Not credited: keep only as in-progress evidence, never as a completed run. */
+  return applyVivaRun(progress, {
+    ...input,
+    practicalCredit: false,
+    score: { ...input.score, completion: "INCOMPLETE" },
+  });
 }
 
 /** Apply one viva run. Complete runs enter history; incomplete runs only update
@@ -100,6 +162,7 @@ function applyCompletedRun(progress: StudentProgress, input: VivaRunInput): Stud
     timestamp: now,
     completion: "COMPLETE",
     mastery: score.mastery,
+    practicalCredit: input.practicalCredit === true,
     assigned: score.assigned,
     answered: score.answered,
     unanswered: score.unanswered,
@@ -188,6 +251,8 @@ export function latestCompletedRun(
   let latest: VivaRunRecord | undefined;
   for (const v of progress.vivas) {
     if (v.kind !== "run" || v.experimentId !== experimentId) continue;
+    /* Practical experiments: an uncredited run (incl. legacy saves) is never verified. */
+    if (isPracticalExperiment(experimentId) && v.practicalCredit !== true) continue;
     if (!latest || v.timestamp > latest.timestamp) latest = v;
   }
   return latest;
@@ -313,6 +378,18 @@ export function normaliseProgress(raw: unknown): StudentProgress {
       ? (p.procedureCompleted as Record<string, number>)
       : {};
 
+  /* Practical evidence is optional in older saves: missing means "none". */
+  const practicalEvidence: Record<string, PracticalEvidence> = {};
+  if (p.practicalEvidence && typeof p.practicalEvidence === "object") {
+    for (const [key, value] of Object.entries(p.practicalEvidence as Record<string, unknown>)) {
+      if (!value || typeof value !== "object") continue;
+      const e = value as PracticalEvidence;
+      if (typeof e.experimentId === "string" && typeof e.creditable === "boolean") {
+        practicalEvidence[key] = e;
+      }
+    }
+  }
+
   return {
     events,
     mastery,
@@ -320,6 +397,7 @@ export function normaliseProgress(raw: unknown): StudentProgress {
     assessmentInProgress,
     experimentStages,
     procedureCompleted,
+    practicalEvidence,
     lastActivity: typeof p.lastActivity === "number" ? p.lastActivity : null,
   };
 }

@@ -16,10 +16,13 @@ import {
 } from "./types";
 import type { VivaScore } from "../engine/viva";
 import {
+  applyGatedVivaRun,
+  applyPracticalEvidence,
   applyProcedureCompleted,
-  applyVivaRun,
+  clearActiveAttempt,
   normaliseProgress,
 } from "./assessment";
+import type { PracticalEvidence } from "./types";
 
 const STORAGE_KEY = "pvl.student-progress.v1";
 
@@ -126,7 +129,20 @@ export interface RecordVivaInput {
 /** Record a viva run. Complete runs become history and update concept
  *  mastery; incomplete runs only update in-progress evidence. */
 export function recordViva(input: RecordVivaInput) {
-  commit(applyVivaRun(state, { ...input, now: Date.now() }));
+  /* Practical experiments are gated on the current attempt's practical evidence. */
+  commit(applyGatedVivaRun(state, { ...input, now: Date.now() }));
+}
+
+/** Store the practical evidence of the attempt on screen (replaces earlier evidence). */
+export function recordPracticalEvidence(evidence: PracticalEvidence) {
+  const next = applyPracticalEvidence(state, evidence);
+  if (next !== state) commit(next);
+}
+
+/** Restart: clear this experiment's active attempt evidence, keep history. */
+export function clearAttempt(experimentId: string) {
+  const next = clearActiveAttempt(state, experimentId);
+  if (next !== state) commit(next);
 }
 
 /** Mark that every required procedure step has been completed. */
