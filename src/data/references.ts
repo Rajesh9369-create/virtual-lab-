@@ -5,11 +5,15 @@
  * educational content. Adding, correcting or retiring a source changes nothing
  * but this file.
  *
- * ACCURACY RULE — nothing here is invented. Only the Indian Pharmacopoeia
- * Commission URL below is treated as verified, because it was supplied as
- * official. Every other entry carries a real, named source *type* but no
- * fabricated edition, page, year, DOI or URL, and is marked
- * VERIFICATION_REQUIRED until it can be checked.
+ * ACCURACY RULE — nothing here is invented. Verification is recorded per
+ * specific claim, not per source. The Indian Pharmacopoeia 2026 entry is
+ * verified only for its publication details (edition, year, publisher), which
+ * a Press Information Bureau release supports. It is not evidence that any
+ * procedure, formula, apparatus or acceptance limit used in this app is an
+ * official pharmacopoeial method; those claims are VERIFICATION_REQUIRED.
+ * Every other entry carries a real, named source type but no fabricated
+ * edition, page, year, DOI or URL, and is marked VERIFICATION_REQUIRED until
+ * it can be checked.
  */
 import type { SourceStatus } from "./curriculum";
 
@@ -116,18 +120,30 @@ export interface Reference {
 export const REFERENCES: Reference[] = [
   {
     id: "ref-ip-2026",
-    title: "Indian Pharmacopoeia 2026",
+    title: "Indian Pharmacopoeia 2026 (publication details)",
     sourceType: "PHARMACOPOEIA",
     publisher: "Indian Pharmacopoeia Commission",
     edition: "10th edition",
     year: 2026,
     url: "https://ipc.gov.in/mandates/indian-pharmacopoeia/indian-pharmacopoeia-ip-2026.html",
     description:
-      "The current official Indian Pharmacopoeia, published by the Indian Pharmacopoeia Commission. Used here only as an attributed source relationship — no monograph text is reproduced.",
+      "Publication details only: the 10th edition of the Indian Pharmacopoeia, published by the Indian Pharmacopoeia Commission. Supported by the Press Information Bureau release PRID 2210754 (2 January 2026). No monograph text is reproduced. This entry does not establish that any procedure, formula, apparatus or acceptance limit in this app is an official pharmacopoeial method; see ref-ip-method-claims.",
     status: "IP_OFFICIAL",
     verified: true,
     relationship: "RELATED_TO_PRINCIPLES",
-    relatedExperiments: ["exp-acid-base-titration", "exp-solution-preparation-by-dilution"],
+    relatedCurriculum: true,
+  },
+  {
+    id: "ref-ip-method-claims",
+    title: "Indian Pharmacopoeia method claims (titration and dilution)",
+    sourceType: "PHARMACOPOEIA",
+    publisher: "Indian Pharmacopoeia Commission",
+    description:
+      "No official Indian Pharmacopoeia procedure, apparatus, formula or acceptance limit for the acid–base titration or the solution-preparation-by-dilution experiment has been verified against the text of the Pharmacopoeia. The experiments are educational and related to pharmacopoeial principles only. SOURCE VERIFICATION REQUIRED.",
+    status: "VERIFICATION_REQUIRED",
+    verified: false,
+    relationship: "RELATED_TO_PRINCIPLES",
+    relatedExperiments: ["exp-acid-base-titration", "exp-solution-preparation-dilution"],
     relatedSubjects: ["y02-pharmaceutical-analysis-i", "y03-pharmaceutical-analysis-ii"],
     relatedTopics: ["y02-pharmaceutical-analysis-i-topic-01"],
     relatedCurriculum: true,
@@ -164,14 +180,39 @@ export const REFERENCES: Reference[] = [
     status: "VERIFICATION_REQUIRED",
     verified: false,
     relationship: "EDUCATIONAL_SUMMARY",
-    relatedExperiments: ["exp-solution-preparation-by-dilution"],
+    relatedExperiments: ["exp-solution-preparation-dilution"],
+  },
+  {
+    id: "ref-libretexts-dilution",
+    title: "Solution Dilution (M1V1 = M2V2), section 11.4",
+    sourceType: "EDUCATIONAL_RESOURCE",
+    publisher: "LibreTexts (Diablo Valley College)",
+    description:
+      "Educational chapter on moles of solute being conserved on dilution (M1V1 = M2V2). Read during Prompt 12 review. Used only as educational support for the dilution relation. Not an official compendial source.",
+    status: "NON_IP_EDUCATIONAL",
+    verified: true,
+    relationship: "EDUCATIONAL_SUMMARY",
+    relatedExperiments: ["exp-solution-preparation-dilution"],
+  },
+  {
+    id: "ref-uva-iv-bolus",
+    title: "Blood drug concentration after a single intravenous bolus injection",
+    sourceType: "EDUCATIONAL_RESOURCE",
+    publisher: "University of Amsterdam (Sowiso teaching platform)",
+    url: "https://uva.sowiso.nl/courses/theory/128/58/834/en",
+    description:
+      "Teaching page for the open one-compartment IV bolus model: C(t) = C0·e^(−kt), k = Cl/Vd, t½ = ln 2 / k, with clearance in volume per time. Read during Prompt 12 review. The page does not cover oral absorption or AUC = Dose/CL.",
+    status: "NON_IP_EDUCATIONAL",
+    verified: true,
+    relationship: "SIMPLIFIED_MODEL",
+    relatedExperiments: ["exp-one-compartment-pk"],
   },
   {
     id: "ref-pk-one-compartment",
     title: "One-compartment pharmacokinetics",
     sourceType: "ACADEMIC_TEXTBOOK",
     description:
-      "C(t), k = CL/V, t½ = 0.693/k and AUC = Dose/CL are standard one-compartment relations. The specific textbook, edition and page have not yet been verified.",
+      "The IV one-compartment relations C(t), k = CL/V and t½ = ln 2/k are supported by a teaching page (ref-uva-iv-bolus). The oral first-order-absorption (Bateman) form, the Tmax expression and AUC = Dose/CL are not yet traced to a verified textbook page. The oral form was checked numerically against its defining rate equations (internal check, not a literature source). SOURCE VERIFICATION REQUIRED.",
     status: "VERIFICATION_REQUIRED",
     verified: false,
     relationship: "SIMPLIFIED_MODEL",

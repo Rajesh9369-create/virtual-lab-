@@ -254,7 +254,7 @@ export default function Resources() {
             <ul className="mt-4 space-y-2.5">
               {[
                 "No monograph number, edition, page, DOI, author or URL is ever invented.",
-                "Only the Indian Pharmacopoeia Commission URL published as official is treated as verified.",
+                "The Indian Pharmacopoeia 2026 publication details are verified. No pharmacopoeial procedure, formula or limit is treated as verified.",
                 "Content related to pharmacopoeial principles is labelled as related — never as based on an official method.",
                 "Simulated models, patients and pharmacies are labelled as educational simulations.",
                 "Where a source cannot be verified, that is stated rather than guessed.",
