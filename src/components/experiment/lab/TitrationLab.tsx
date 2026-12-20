@@ -147,9 +147,11 @@ export default function TitrationLab({
     }, 3200);
   };
 
-  const titrateInteraction = procedure.allowedInteractions.find(
-    (i) => i.id === "tit-titrate"
-  );
+  /* The stopcock stays available after the endpoint step is completed, so an
+     overshot titration can always be repeated. Falls back to the definition. */
+  const titrateInteraction =
+    procedure.allowedInteractions.find((i) => i.id === "tit-titrate") ??
+    experiment.steps.flatMap((st) => st.interactions).find((i) => i.id === "tit-titrate");
 
   /* The one explicit control for the current step, so there is never any
      doubt about how to act. Clicking the apparatus still works too. */
@@ -161,25 +163,39 @@ export default function TitrationLab({
     primaryInteraction?.id === "tit-record-final";
   const recordValue = view.buretteReading.toFixed(2);
   const isTitrateStep = primaryInteraction?.id === "tit-titrate";
+  /* Only the FINAL reading depends on a finished titration. */
+  const isFinalRecord = primaryInteraction?.id === "tit-record-final";
   const targetName =
     items.find((i) => i.id === target)?.name ?? "the apparatus";
 
   const stepIndex = procedure.currentStepIndex;
   const totalSteps = experiment.steps.length;
 
-  /* What the chemistry is doing right now, in one clear sentence. */
+  /* What the chemistry is doing right now, in one clear sentence. Every
+     statement is derived from the calculated state, not from a volume window. */
   const chemistryNote = useMemo(() => {
     if (!aliquotAdded) return "Add the measured acid to the flask to begin.";
-    if (!indicatorAdded) return "The indicator will signal the equivalence point.";
+    if (!indicatorAdded) return "The indicator will signal the endpoint.";
+    if (isFinalRecord && !view.finished)
+      return "Titrate to the first permanent pink before recording the final reading.";
     if (delivered === 0) return "Acid is in excess — the solution is strongly acidic.";
+    const pHText = view.pH === null ? "" : ` (pH ${view.pH.toFixed(2)})`;
+    if (view.phase === "overshot") {
+      const past =
+        view.indicatorEndpointVolume === null
+          ? ""
+          : ` — ${(view.delivered - view.indicatorEndpointVolume).toFixed(2)} mL past the endpoint`;
+      const blocked = isFinalRecord
+        ? " The final reading cannot be recorded from an overshot titration — use Repeat and stop at the first permanent pink."
+        : "";
+      return `Endpoint passed${past}. The pink is above its transition range${pHText}.${blocked}`;
+    }
+    if (view.phase === "endpoint")
+      return `Indicator in its transition range${pHText}. Equivalence (theory) is at ${view.endpointVolume.toFixed(2)} mL.`;
     if (view.excess === "analyte")
-      return `Acid still in excess — ${(
-        (view.molesAnalyte - view.molesTitrant) * 1e3
-      ).toFixed(3)} mmol unneutralised.`;
-    if (view.excess === "none")
-      return "Equivalence: moles of base delivered equal the moles of acid.";
-    return `Base is now in excess — the solution has turned alkaline.`;
-  }, [aliquotAdded, indicatorAdded, delivered, view]);
+      return `Acid still in excess — ${((view.molesAnalyte - view.molesTitrant) * 1e3).toFixed(3)} mmol unneutralised${pHText}.`;
+    return `Still colourless below the transition range${pHText}.`;
+  }, [aliquotAdded, indicatorAdded, delivered, view, isFinalRecord]);
 
   const stageColour = view.atEndpoint
     ? theme.status.endpoint
@@ -409,7 +425,8 @@ export default function TitrationLab({
               <button
                 type="button"
                 onClick={() => onInteract(primaryInteraction)}
-                className="mt-3 w-full cursor-pointer rounded-xl px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 active:scale-[0.99]"
+                disabled={isFinalRecord && (!view.finished || view.phase === "overshot")}
+                className="mt-3 w-full cursor-pointer rounded-xl px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
                 style={{
                   background: theme.accent,
                   color: "#fff",
@@ -644,7 +661,7 @@ export default function TitrationLab({
                   className="font-mono text-[8px] uppercase tracking-[0.16em]"
                   style={{ color: theme.panel.dim }}
                 >
-                  Equivalence
+                  Equivalence (theory)
                 </p>
                 <p
                   className="font-mono text-[19px] font-semibold leading-none tabular-nums"
@@ -737,7 +754,8 @@ export default function TitrationLab({
               style={{ color: theme.panel.muted }}
             >
               pH stays low, then jumps sharply through 7 at the equivalence
-              point — that jump is what the indicator catches.
+              point (strong acid, strong base, 25 °C). The indicator changes
+              colour inside its transition range, just after equivalence.
             </p>
           </div>
 
@@ -782,6 +800,7 @@ export default function TitrationLab({
                 <div className="flex gap-2">
                   <button
                     type="button"
+                    aria-label="Add one simulated 0.01 mL increment (a real drop is about 0.05 mL)"
                     onClick={() => {
                       indicateFlow();
                       onInteract(
@@ -798,7 +817,7 @@ export default function TitrationLab({
                       color: theme.panel.text,
                     }}
                   >
-                    + 1 drop
+                    +0.01 mL
                   </button>
                   <button
                     type="button"

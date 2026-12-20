@@ -23,6 +23,9 @@ function observationValue(state: SimulationState, id: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Key for the student's own typed answer (never filled automatically). */
+export const STUDENT_ANSWER_ID = "student-answer";
+
 /** CALCULATE — INPUT → FORMULA → CALCULATION → RESULT. */
 export default function TitrationCalculate({
   experiment,
@@ -189,12 +192,34 @@ export default function TitrationCalculate({
               here.
             </p>
           )}
+
+          {/* The student's own answer. This is the only value that is assessed. */}
+          <div className="mt-6">
+            <label htmlFor="student-answer" className="block text-[12.5px] font-medium text-ink">
+              Your answer — acid concentration
+              <span className="ml-1.5 font-mono text-[11px] font-normal text-smoke">(mol/L)</span>
+            </label>
+            <input
+              id="student-answer"
+              type="number"
+              inputMode="decimal"
+              step="any"
+              min={0}
+              value={values[STUDENT_ANSWER_ID] ?? ""}
+              onChange={(e) => onChange(STUDENT_ANSWER_ID, e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-clay bg-white px-4 py-2.5 font-mono text-sm tabular-nums text-ink focus:outline-none"
+              placeholder="—"
+            />
+            <p className="mt-1.5 text-[11px] leading-relaxed text-smoke">
+              Work it out from your recorded readings. The working on the right is automatic and is not credited.
+            </p>
+          </div>
         </div>
 
         {/* CALCULATION → RESULT */}
         <div>
           <p className="font-mono text-[9px] uppercase tracking-[0.22em] text-smoke">
-            Result
+            Automatic working — not credited
           </p>
           <div
             className={`mt-4 rounded-[22px] border p-6 transition-colors duration-500 ${

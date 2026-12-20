@@ -1,4 +1,4 @@
-// Bundles the dose–response scientific regression tests with the project's esbuild
+// Bundles the scientific regression tests (dose–response, titration) with the project's esbuild
 // (from Vite) and runs them. Usage: node tests/science/run.mjs
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync } from "node:fs";
@@ -13,11 +13,13 @@ if (!existsSync(esbuild)) {
   process.exit(1);
 }
 const dir = mkdtempSync(join(tmpdir(), "science-tests-"));
-const out = join(dir, "dose-response.mjs");
+const suites = ["dose-response", "titration"];
+for (const suite of suites) {
+const out = join(dir, `${suite}.mjs`);
 execFileSync(
   esbuild,
   [
-    join(root, "tests/science/dose-response.test.ts"),
+    join(root, `tests/science/${suite}.test.ts`),
     "--bundle",
     "--platform=node",
     "--format=esm",
@@ -34,3 +36,4 @@ execFileSync(
   { cwd: root, stdio: "inherit" }
 );
 execFileSync(process.execPath, [out], { stdio: "inherit" });
+}

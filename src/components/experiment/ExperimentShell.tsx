@@ -11,6 +11,7 @@ import {
 import {
   evaluateAll,
   evaluateCalculation,
+  type CalculationResult,
   type CalculationInput,
 } from "../../engine/calculations";
 import {
@@ -390,34 +391,40 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
     });
   }, [immersiveLab, experiment.calculations, calcValues]);
 
-  const titrationResult = useMemo(() => {
+  /* The result is the student's OWN typed answer. The automatic working is
+     never used as the answer, so it cannot earn calculation credit. */
+  const titrationResult = useMemo((): CalculationResult | null => {
     if (!titration || experiment.calculations.length === 0) return null;
     const def = experiment.calculations[0];
-    const inputs = def.inputs.map((input) => {
-      const raw = calcValues[input.id];
-      const parsed = raw !== undefined && raw !== "" ? Number(raw) : NaN;
-      return {
-        id: input.id,
-        label: input.label,
-        value: Number.isFinite(parsed) ? parsed : null,
-        unit: input.unit,
-        origin: input.fromObservationId ? ("simulation" as const) : ("manual" as const),
-      };
-    });
-    return evaluateCalculation(def, inputs);
+    const raw = calcValues["student-answer"];
+    const parsed = raw !== undefined && raw.trim() !== "" ? Number(raw) : NaN;
+    const valid = Number.isFinite(parsed) && parsed >= 0;
+    return {
+      id: def.id,
+      label: def.output.label,
+      value: valid ? parsed : null,
+      unit: def.output.unit,
+      expression: def.expression,
+      computed: valid,
+      note: "Student's own answer",
+    };
   }, [titration, experiment.calculations, calcValues]);
 
   /* Latest simulation values for interactions. The interaction callback is not re-created
      * on every slider move, so it reads values through this ref to avoid stale parameters. */
   const drValuesRef = useRef(state.values);
   drValuesRef.current = state.values;
+  /* Titration reads the whole latest state the same way, so a reading can
+     never be taken from a stale closure after a burette move. */
+  const titrationStateRef = useRef(state);
+  titrationStateRef.current = state;
 
   /* One place defines what every interaction type does. */
   const runInteraction = useCallback(
     (interaction: Interaction, value?: number) => {
       /* A titration defers all chemistry to the pure titration model. */
       if (titration) {
-        titrationActions(interaction, value, state, titration).forEach(dispatch);
+        titrationActions(interaction, value, titrationStateRef.current, titration).forEach(dispatch);
         return;
       }
 
@@ -1089,8 +1096,10 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           (titration ? (
             <TitrationResult
               experiment={experiment}
+              model={titration}
               state={state}
               result={titrationResult}
+              values={calcValues}
               onStartViva={() => {
               setStage("viva");
               const reduce = window.matchMedia(

@@ -55,7 +55,7 @@ export const TITRATION_EXPERIMENT: Experiment = {
   status: "AVAILABLE",
   source: {
     status: "VERIFICATION_REQUIRED",
-    note: "Standard educational acid–base titration. Procedure specifics, concentrations and apparatus details are educational simulation parameters pending verification. No pharmacopoeial status is claimed.",
+    note: "Strong acid / strong base, 1:1, 25 °C (Kw 1.0×10⁻¹⁴), ideal solution. Concentrations, aliquot and indicator constants are educational simulation parameters pending verification. Weak acids and bases are not modelled. No pharmacopoeial status is claimed.",
   },
 
   themeId: "analytical-lab",
@@ -86,10 +86,14 @@ export const TITRATION_EXPERIMENT: Experiment = {
         name: "Phenolphthalein",
         acidicColour: "#E4ECEE",
         basicColour: "#D96BA0",
-        note: "Colourless in acidic solution, pink in basic solution.",
+        note: "Colourless in acidic solution, pink in basic solution. pKa 9.3; transition pH 8.3–10.0 (educational values, SOURCE VERIFICATION REQUIRED).",
+        pKa: 9.3,
+        transitionLow: 8.3,
+        transitionHigh: 10.0,
       },
-      endpointWindow: 0.1,
-      dropVolume: 0.05,
+      /* One simulated increment = the burette control resolution, so the
+         indicator endpoint is reachable (a real drop is about 0.05 mL). */
+      dropVolume: 0.01,
     },
   },
 
@@ -268,7 +272,7 @@ export const TITRATION_EXPERIMENT: Experiment = {
           type: "adjust",
           targetId: "app-burette",
           label: "Volume of base delivered",
-          range: { min: 0, max: 25, step: 0.05, initial: 0, unit: "mL" },
+          range: { min: 0, max: 25, step: 0.01, initial: 0, unit: "mL" },
         },
       ],
       status: "AVAILABLE",

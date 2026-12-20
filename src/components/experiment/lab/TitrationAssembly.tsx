@@ -92,9 +92,7 @@ export default function TitrationAssembly({
       ? t.status.endpoint
       : view.phase === "overshot"
         ? t.status.bad
-        : view.phase === "slight-excess"
-          ? t.status.warn
-          : t.panel.muted;
+        : t.panel.muted;
 
   return (
     <div
@@ -257,7 +255,7 @@ export default function TitrationAssembly({
             colour={view.phase === "empty" ? undefined : view.colour}
             theme={t}
           />
-          {(view.phase === "endpoint" || view.phase === "slight-excess") && (
+          {view.phase === "endpoint" && (
             <span
               aria-hidden="true"
               className="absolute -inset-8 rounded-full"

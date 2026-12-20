@@ -4,47 +4,80 @@
  * Pure, UI-free chemistry. Nothing here renders anything — it only derives
  * the physical state of the experiment from the simulation state.
  *
- * The underlying relation is standard analytical chemistry: for a 1:1
- * acid–base reaction the equivalence point is reached when the moles of
- * titrant equal the moles of analyte. Every quantity below is an educational
- * simulation parameter, not an official value.
+ * Scope: a 1:1 strong acid / strong base titration only. Weak acids, weak
+ * bases, buffers and polyprotic systems are NOT modelled.
+ *
+ * Assumptions (stated, not hidden):
+ *  - Temperature 25 °C, so Kw = 1.0 × 10⁻¹⁴ mol²/L² (a standard textbook value).
+ *  - Ideal solution: activities equal concentrations (a simplification).
+ *  - Volumes are additive.
+ *  - Concentrations, aliquot volume and the indicator pKa / transition range
+ *    are educational simulation parameters, not official values.
+ *
+ * Chemistry: the pH is computed from the charge balance
+ *   [H⁺] − [OH⁻] = (n_acid − n_base) / V_total,   [H⁺][OH⁻] = Kw
+ * which is exact for strong acid/strong base and needs no special case at
+ * equivalence (pH 7.00 falls out of the same equation).
+ *
+ * The indicator colour follows the calculated pH through the Henderson–
+ * Hasselbalch relation for the indicator, not through delivered-volume
+ * thresholds.
  */
 import type { SimulationState } from "./simulation";
 import type { TitrationModel } from "./types";
 
-export type TitrationPhase =
-  | "empty"
-  | "acidic"
-  | "endpoint"
-  | "slight-excess"
-  | "overshot";
+/** Kw at 25 °C (standard textbook value, stated assumption). */
+export const KW_25C = 1e-14;
+
+/** Burette / stopcock control resolution, mL. Every delivered volume is
+ *  quantised to this step so the intended endpoint is reachable. */
+export const CONTROL_RESOLUTION_ML = 0.01;
+
+/** pH of the stoichiometric point for a strong acid / strong base at 25 °C. */
+export const EQUIVALENCE_PH_25C = 7;
+
+/** Educational tolerance on the calculated concentration (relative).
+ *  NON_IP_EDUCATIONAL — this is NOT a pharmacopoeial limit. */
+export const EDUCATIONAL_TOLERANCE = 0.01;
+
+/** Relative tolerance for checking the arithmetic against the readings.
+ *  Covers rounding to 4 significant figures. */
+export const MATHS_TOLERANCE = 1e-3;
+
+export type TitrationPhase = "empty" | "acidic" | "endpoint" | "overshot";
 
 export interface TitrationView {
   /** mL of liquid currently in the flask. */
   flaskVolume: number;
   /** mL remaining in the burette. */
   buretteRemaining: number;
-  /** mL delivered so far. */
+  /** mL delivered so far (quantised to the control resolution). */
   delivered: number;
   /** Burette scale reading at the meniscus, mL. */
   buretteReading: number;
   /** moles titrant / moles analyte. */
   fraction: number;
-  /** mL of titrant needed to reach equivalence. */
+  /** Stoichiometric equivalence volume, mL (theory, pH 7.00). */
   endpointVolume: number;
+  /** First control step at which the indicator enters its transition range, mL.
+   *  Null when no reachable step lies in or above the range. */
+  indicatorEndpointVolume: number | null;
   /** mol of analyte originally in the flask. */
   molesAnalyte: number;
   /** mol of titrant delivered so far. */
   molesTitrant: number;
   /** Which reagent is in excess. */
   excess: "analyte" | "titrant" | "none";
-  /** pH from the standard strong acid / strong base treatment. */
+  /** Calculated pH from the charge balance; null before the aliquot is added. */
   pH: number | null;
+  /** Fraction of indicator in its basic (pink) form, from the calculated pH. */
+  basicFraction: number;
   /** Liquid colour of the flask contents. */
   colour: string;
   phase: TitrationPhase;
+  /** True while the calculated pH is inside the indicator transition range. */
   atEndpoint: boolean;
-  /** True once the endpoint has been reached or passed. */
+  /** True once the indicator endpoint has been reached or passed. */
   finished: boolean;
   /** mL of titrant used, once both readings are taken. */
   volumeUsed: number | null;
@@ -71,6 +104,100 @@ function alphaToRgba(hex: string, alpha: number): string {
 /** Colourless liquid with a faint glass tint. */
 const CLEAR = "rgba(228, 236, 238, 0.45)";
 
+/** Round to the control resolution, then to 2 dp to remove float noise. */
+export function quantiseVolume(volume: number): number {
+  return Number((Math.round(volume / CONTROL_RESOLUTION_ML) * CONTROL_RESOLUTION_ML).toFixed(2));
+}
+
+/**
+ * pH of a strong acid / strong base mixture from the net excess concentration
+ * C = (n_acid − n_base) / V_total in mol/L (positive = acid in excess).
+ * Solves [H⁺] − [OH⁻] = C with [H⁺][OH⁻] = Kw, in a numerically stable form.
+ */
+export function pHFromExcess(netConcentration: number): number {
+  const C = netConcentration;
+  const root = Math.sqrt(C * C + 4 * KW_25C);
+  const h = C >= 0 ? (C + root) / 2 : KW_25C / ((-C + root) / 2);
+  return -Math.log10(h);
+}
+
+/** Fraction of indicator in the basic (pink) form at a given pH.
+ *  Henderson–Hasselbalch: [In⁻]/[HIn] = 10^(pH − pKa). */
+export function indicatorBasicFraction(pH: number, pKa: number): number {
+  return 1 / (1 + Math.pow(10, pKa - pH));
+}
+
+/** Moles of acid and base at a delivered volume, plus total volume in litres. */
+function reagentState(model: TitrationModel, delivered: number) {
+  const molesAnalyte = (model.aliquotVolume * model.analyte.concentration) / 1000;
+  const molesTitrant = (delivered * model.titrant.concentration) / 1000;
+  const totalL = (model.flaskStartVolume + model.aliquotVolume + delivered) / 1000;
+  return { molesAnalyte, molesTitrant, totalL };
+}
+
+/** pH after `delivered` mL of titrant has been added to the aliquot. */
+export function pHAtVolume(model: TitrationModel, delivered: number): number {
+  const { molesAnalyte, molesTitrant, totalL } = reagentState(model, delivered);
+  if (totalL <= 0) return EQUIVALENCE_PH_25C;
+  return pHFromExcess((molesAnalyte - molesTitrant) / totalL);
+}
+
+/** Stoichiometric equivalence volume, mL: n_base = n_acid. */
+export function equivalenceVolume(model: TitrationModel): number {
+  const molesAnalyte = (model.aliquotVolume * model.analyte.concentration) / 1000;
+  return model.titrant.concentration > 0
+    ? (molesAnalyte * 1000) / model.titrant.concentration
+    : 0;
+}
+
+const endpointCache = new Map<string, number | null>();
+
+/**
+ * First reachable control step at which the calculated pH reaches the lower
+ * limit of the indicator transition range. Searched on the real control grid,
+ * so the answer is the volume a student can actually set.
+ */
+export function indicatorEndpointVolume(model: TitrationModel): number | null {
+  const low = model.indicator.transitionLow;
+  const key = [
+    model.aliquotVolume,
+    model.analyte.concentration,
+    model.titrant.concentration,
+    model.flaskStartVolume,
+    low,
+    model.buretteCapacity,
+  ].join("|");
+  if (endpointCache.has(key)) return endpointCache.get(key) ?? null;
+
+  let found: number | null = null;
+  const steps = Math.round(model.buretteCapacity / CONTROL_RESOLUTION_ML);
+  for (let k = 0; k <= steps; k++) {
+    const v = quantiseVolume(k * CONTROL_RESOLUTION_ML);
+    if (pHAtVolume(model, v) >= low) {
+      found = v;
+      break;
+    }
+  }
+  endpointCache.set(key, found);
+  return found;
+}
+
+/** Phase from the calculated pH and the indicator's transition range. */
+export function phaseForPH(
+  pH: number,
+  indicator: Pick<TitrationModel["indicator"], "transitionLow" | "transitionHigh">
+): TitrationPhase {
+  if (pH < indicator.transitionLow) return "acidic";
+  if (pH <= indicator.transitionHigh) return "endpoint";
+  return "overshot";
+}
+
+/** Initial burette reading recorded in the observations, mL (0 if absent). */
+function recordedInitial(state: SimulationState): number {
+  const record = state.observations.find((o) => o.id === OBS.initial);
+  return typeof record?.value === "number" ? record.value : 0;
+}
+
 /**
  * Derive the full visual + chemical state of the titration.
  * Everything is computed, never stored — so it can never drift out of sync.
@@ -79,74 +206,50 @@ export function deriveTitration(
   model: TitrationModel,
   state: SimulationState
 ): TitrationView {
-  const delivered = state.values[TITRATION_KEYS.delivered] ?? 0;
+  const delivered = quantiseVolume(state.values[TITRATION_KEYS.delivered] ?? 0);
   const aliquotAdded = state.flags[TITRATION_KEYS.aliquotAdded] ?? false;
   const indicatorAdded = state.flags[TITRATION_KEYS.indicatorAdded] ?? false;
 
   /* Stoichiometry: mol/L × mL / 1000 = mol */
-  const molesAnalyte =
-    (model.aliquotVolume * model.analyte.concentration) / 1000;
-  const molesTitrant = (delivered * model.titrant.concentration) / 1000;
-
+  const { molesAnalyte, molesTitrant, totalL } = reagentState(model, delivered);
+  const endpointVolume = equivalenceVolume(model);
   const fraction = molesAnalyte > 0 ? molesTitrant / molesAnalyte : 0;
-  const endpointVolume =
-    model.titrant.concentration > 0
-      ? (molesAnalyte * 1000) / model.titrant.concentration
-      : 0;
 
   const flaskVolume =
     model.flaskStartVolume + (aliquotAdded ? model.aliquotVolume : 0) + delivered;
 
-  /* Standard strong acid / strong base pH treatment. Concentrations are the
-     declared simulation parameters; the relations themselves are textbook. */
-  const totalVolumeL = flaskVolume / 1000;
   let excess: "analyte" | "titrant" | "none" = "none";
-  let pH: number | null = null;
-  if (aliquotAdded && totalVolumeL > 0) {
-    if (molesTitrant < molesAnalyte) {
-      excess = "analyte";
-      const h = (molesAnalyte - molesTitrant) / totalVolumeL;
-      pH = h > 0 ? -Math.log10(h) : null;
-    } else if (molesTitrant > molesAnalyte) {
-      excess = "titrant";
-      const oh = (molesTitrant - molesAnalyte) / totalVolumeL;
-      pH = oh > 0 ? 14 + Math.log10(oh) : null;
-    } else {
-      pH = 7;
-    }
-  }
+  if (molesTitrant < molesAnalyte) excess = "analyte";
+  else if (molesTitrant > molesAnalyte) excess = "titrant";
+
+  const pH = aliquotAdded && totalL > 0
+    ? pHFromExcess((molesAnalyte - molesTitrant) / totalL)
+    : null;
 
   const buretteRemaining = Math.max(0, model.buretteCapacity - delivered);
 
-  /* Colour is meaningless before the indicator is added. */
+  /* Phase and colour come from the calculated chemical state only. */
   let phase: TitrationPhase = "empty";
   let colour = CLEAR;
+  let basicFraction = 0;
 
-  if (aliquotAdded && indicatorAdded) {
-    if (fraction < 1 - 0.005) {
-      phase = "acidic";
-      colour = CLEAR;
-    } else if (delivered <= endpointVolume + model.endpointWindow) {
-      phase = "endpoint";
-      colour = alphaToRgba(model.indicator.basicColour, 0.22);
-    } else if (fraction <= 1.08) {
-      phase = "slight-excess";
-      colour = alphaToRgba(model.indicator.basicColour, 0.38);
-    } else {
-      phase = "overshot";
-      colour = alphaToRgba(model.indicator.basicColour, 0.62);
-    }
+  if (aliquotAdded && indicatorAdded && pH !== null) {
+    phase = phaseForPH(pH, model.indicator);
+    basicFraction = indicatorBasicFraction(pH, model.indicator.pKa);
+    colour = alphaToRgba(model.indicator.basicColour, 0.9 * basicFraction);
   } else if (aliquotAdded) {
     phase = "acidic";
     colour = CLEAR;
   }
 
   const atEndpoint = phase === "endpoint";
-  const finished = phase === "endpoint" || phase === "slight-excess" || phase === "overshot";
+  const finished = phase === "endpoint" || phase === "overshot";
 
   const initialRead = state.flags[TITRATION_KEYS.initialRead] ?? false;
   const finalRead = state.flags[TITRATION_KEYS.finalRead] ?? false;
-  const volumeUsed = initialRead && finalRead ? delivered : null;
+  const volumeUsed = initialRead && finalRead
+    ? quantiseVolume(delivered - recordedInitial(state))
+    : null;
 
   return {
     flaskVolume,
@@ -155,10 +258,12 @@ export function deriveTitration(
     buretteReading: delivered,
     fraction,
     endpointVolume,
+    indicatorEndpointVolume: indicatorEndpointVolume(model),
     molesAnalyte,
     molesTitrant,
     excess,
     pH,
+    basicFraction,
     colour,
     phase,
     atEndpoint,
@@ -185,6 +290,7 @@ const round2 = (n: number) => Number(n.toFixed(2));
 /**
  * Translate an interaction into a list of simulation actions. Pure logic —
  * the UI dispatches the result and never decides chemistry itself.
+ * An invalid or premature action returns no actions: nothing is recorded.
  */
 export function titrationActions(
   interaction: Interaction,
@@ -209,7 +315,11 @@ export function titrationActions(
   }
 
   if (interaction.id === "tit-titrate") {
-    const delivered = Math.max(0, value ?? 0);
+    /* Reject impossible burette settings outright. */
+    if (value === undefined || !Number.isFinite(value)) return [];
+    if (value < 0 || value > model.buretteCapacity) return [];
+
+    const delivered = quantiseVolume(value);
     actions.push({ type: "SET_VALUE", key: TITRATION_KEYS.delivered, value: delivered });
     actions.push({
       type: "ADJUST_FILL",
@@ -217,24 +327,27 @@ export function titrationActions(
       fill: ((model.buretteCapacity - delivered) / model.buretteCapacity) * 100,
     });
 
-    /* The step only completes once the endpoint is reached or passed. */
     const preview = deriveTitration(model, {
       ...state,
       values: { ...state.values, [TITRATION_KEYS.delivered]: delivered },
     });
 
     if (preview.finished) {
-      /* Recorded every time so a repeated titration updates the reading. */
-      actions.push({
-        type: "RECORD_OBSERVATION",
-        record: {
-          id: OBS.colour,
-          label: "Colour at endpoint",
-          value: PHASE_LABEL[preview.phase],
-          kind: "qualitative",
-          origin: "simulation",
-        },
-      });
+      /* The colour observation is written once per run, at the first moment
+         the endpoint is reached. Later moves never silently overwrite it. */
+      const colourRecord = state.observations.find((o) => o.id === OBS.colour);
+      if (!colourRecord || colourRecord.value === null) {
+        actions.push({
+          type: "RECORD_OBSERVATION",
+          record: {
+            id: OBS.colour,
+            label: "Colour at endpoint",
+            value: PHASE_LABEL[preview.phase],
+            kind: "qualitative",
+            origin: "simulation",
+          },
+        });
+      }
 
       if (!already) {
         actions.push({
@@ -244,12 +357,56 @@ export function titrationActions(
             preview.phase === "overshot"
               ? {
                   kind: "attention",
-                  message: "Endpoint passed — the colour is deep pink",
+                  message: "Endpoint passed — the pink is past its transition range",
                 }
               : { kind: "success", message: "Endpoint reached" },
         });
       }
     }
+    return actions;
+  }
+
+  /* Final reading: only valid once the endpoint has been reached, and never
+     below the initial reading. Otherwise nothing is recorded. */
+  if (interaction.id === "tit-record-final") {
+    const view = deriveTitration(model, state);
+    if (!view.finished) return [];
+    /* Overshoot: the endpoint was passed, so the reading is not a valid
+       endpoint and cannot be recorded or credited. The student must repeat. */
+    if (view.phase === "overshot") return [];
+    const initial = recordedInitial(state);
+    if (view.delivered < initial) return [];
+    const used = quantiseVolume(view.delivered - initial);
+    if (!already) {
+      actions.push({
+        type: "COMPLETE_ACTION",
+        interactionId: interaction.id,
+        feedback: { kind: "success", message: "Done" },
+      });
+    }
+    actions.push({ type: "SET_FLAG", key: TITRATION_KEYS.finalRead, value: true });
+    actions.push({
+      type: "RECORD_OBSERVATION",
+      record: {
+        id: OBS.final,
+        label: "Final burette reading",
+        value: round2(view.delivered),
+        unit: "mL",
+        kind: "quantitative",
+        origin: "simulation",
+      },
+    });
+    actions.push({
+      type: "RECORD_OBSERVATION",
+      record: {
+        id: OBS.used,
+        label: "Volume of titrant used",
+        value: round2(used),
+        unit: "mL",
+        kind: "quantitative",
+        origin: "simulation",
+      },
+    });
     return actions;
   }
 
@@ -267,20 +424,22 @@ export function titrationActions(
       actions.push({ type: "ADJUST_FILL", itemId: "app-burette", fill: 100 });
       break;
 
-    case "tit-record-initial":
+    case "tit-record-initial": {
+      const reading = quantiseVolume(state.values[TITRATION_KEYS.delivered] ?? 0);
       actions.push({ type: "SET_FLAG", key: TITRATION_KEYS.initialRead, value: true });
       actions.push({
         type: "RECORD_OBSERVATION",
         record: {
           id: OBS.initial,
           label: "Initial burette reading",
-          value: 0,
+          value: round2(reading),
           unit: "mL",
           kind: "quantitative",
           origin: "simulation",
         },
       });
       break;
+    }
 
     case "tit-aliquot":
       actions.push({ type: "SET_FLAG", key: TITRATION_KEYS.aliquotAdded, value: true });
@@ -301,33 +460,6 @@ export function titrationActions(
       actions.push({ type: "SET_FLAG", key: TITRATION_KEYS.indicatorAdded, value: true });
       break;
 
-    case "tit-record-final": {
-      const view = deriveTitration(model, state);
-      actions.push({ type: "SET_FLAG", key: TITRATION_KEYS.finalRead, value: true });
-      actions.push({
-        type: "RECORD_OBSERVATION",
-        record: {
-          id: OBS.final,
-          label: "Final burette reading",
-          value: round2(view.delivered),
-          unit: "mL",
-          kind: "quantitative",
-          origin: "simulation",
-        },
-      });
-      actions.push({
-        type: "RECORD_OBSERVATION",
-        record: {
-          id: OBS.used,
-          label: "Volume of titrant used",
-          value: round2(view.delivered),
-          unit: "mL",
-          kind: "quantitative",
-          origin: "simulation",
-        },
-      });
-      break;
-    }
     default:
       break;
   }
@@ -347,6 +479,73 @@ export function repeatTitrationActions(): SimulationAction[] {
   ];
 }
 
+/* ------------------------------------------------------ Calculation check */
+
+export interface TitrationAssessmentInput {
+  /** Concentration the student entered, mol/L. */
+  studentAnswer: number | null;
+  /** Volume of titrant used from the recorded readings, mL. */
+  volumeUsed: number | null;
+  /** Aliquot volume from the recorded observation, mL. */
+  aliquotVolume: number | null;
+  /** Base concentration used in the calculation, mol/L. */
+  titrantConcentration: number;
+  /** Simulation reference concentration of the acid, mol/L. */
+  referenceConcentration: number;
+}
+
+export type TitrationAssessmentCode =
+  | "incomplete"
+  | "invalid-input"
+  | "correct"
+  | "calculation-error"
+  | "measurement-error"
+  | "calculation-and-measurement-error";
+
+export interface TitrationAssessment {
+  code: TitrationAssessmentCode;
+  /** c = M(base) × V(base) ÷ V(acid) from the student's own readings. */
+  expectedFromReadings: number | null;
+  /** Relative error of the readings-based value against the reference. */
+  relativeMeasurementError: number | null;
+}
+
+/**
+ * Separate arithmetic errors from measurement errors:
+ *  - calculation-error: the entered answer does not follow from the readings
+ *    the student recorded.
+ *  - measurement-error: the readings, used correctly, give a value outside
+ *    the educational tolerance of the simulation reference.
+ */
+export function assessTitrationCalculation(
+  input: TitrationAssessmentInput
+): TitrationAssessment {
+  const { studentAnswer, volumeUsed, aliquotVolume, titrantConcentration, referenceConcentration } = input;
+  if (studentAnswer === null || volumeUsed === null || aliquotVolume === null) {
+    return { code: "incomplete", expectedFromReadings: null, relativeMeasurementError: null };
+  }
+  const values = [studentAnswer, volumeUsed, aliquotVolume, titrantConcentration, referenceConcentration];
+  if (!values.every(Number.isFinite) || aliquotVolume <= 0 || volumeUsed < 0 || studentAnswer < 0 || referenceConcentration <= 0) {
+    return { code: "invalid-input", expectedFromReadings: null, relativeMeasurementError: null };
+  }
+
+  const expected = (titrantConcentration * volumeUsed) / aliquotVolume;
+  const relativeMeasurementError = (expected - referenceConcentration) / referenceConcentration;
+  const mathsOk = Math.abs(studentAnswer - expected) <= MATHS_TOLERANCE * Math.abs(expected);
+  const measurementOk = Math.abs(relativeMeasurementError) <= EDUCATIONAL_TOLERANCE;
+
+  const code: TitrationAssessmentCode =
+    mathsOk && measurementOk
+      ? "correct"
+      : !mathsOk && measurementOk
+        ? "calculation-error"
+        : mathsOk && !measurementOk
+          ? "measurement-error"
+          : "calculation-and-measurement-error";
+
+  return { code, expectedFromReadings: expected, relativeMeasurementError };
+}
+
 /* ------------------------------------------------------------ Titration curve */
 
 export interface TitrationPoint {
@@ -356,27 +555,8 @@ export interface TitrationPoint {
   pH: number;
 }
 
-/** pH at an arbitrary delivered volume, for plotting the theoretical curve. */
-export function pHAtVolume(
-  model: TitrationModel,
-  volume: number
-): number {
-  const molesAnalyte = (model.aliquotVolume * model.analyte.concentration) / 1000;
-  const molesTitrant = (volume * model.titrant.concentration) / 1000;
-  const totalL = (model.aliquotVolume + volume) / 1000;
-  if (totalL <= 0) return 7;
-  if (molesTitrant < molesAnalyte) {
-    const h = (molesAnalyte - molesTitrant) / totalL;
-    return h > 0 ? -Math.log10(h) : 7;
-  }
-  if (molesTitrant > molesAnalyte) {
-    const oh = (molesTitrant - molesAnalyte) / totalL;
-    return oh > 0 ? 14 + Math.log10(oh) : 7;
-  }
-  return 7;
-}
-
-/** The full theoretical curve, sampled so it can be drawn smoothly. */
+/** The full theoretical curve, sampled so it can be drawn smoothly.
+ *  Uses the same pH function as the simulation, so they always agree. */
 export function titrationCurve(
   model: TitrationModel,
   maxVolume: number,
@@ -393,8 +573,7 @@ export function titrationCurve(
 /** Human labels for each phase — used for text as well as visuals. */
 export const PHASE_LABEL: Record<TitrationPhase, string> = {
   empty: "Flask empty",
-  acidic: "Acidic — colourless",
-  endpoint: "Endpoint reached",
-  "slight-excess": "Slight excess",
-  overshot: "Endpoint passed",
+  acidic: "Colourless — below transition range",
+  endpoint: "Transition range — endpoint",
+  overshot: "Above transition range — endpoint passed",
 };

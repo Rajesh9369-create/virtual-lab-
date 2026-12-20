@@ -286,10 +286,13 @@ export interface TitrationModel {
     acidicColour: string;
     basicColour: string;
     note: string;
+    /** Acid dissociation constant of the indicator (educational value). */
+    pKa: number;
+    /** Lower and upper pH limits of the colour transition (educational value). */
+    transitionLow: number;
+    transitionHigh: number;
   };
-  /** mL either side of equivalence still counted as the endpoint. */
-  endpointWindow: number;
-  /** mL delivered by a single drop. */
+  /** mL added by one simulated increment (equals the control resolution). */
   dropVolume: number;
 }
 
