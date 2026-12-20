@@ -142,6 +142,10 @@ export function StageCalculate({
         All mathematics runs in a separate calculation layer, away from the
         interface.
       </p>
+      <p className="mt-3 max-w-lg text-sm leading-relaxed text-smoke">
+        Values on this page are computed by the app. They are shown for
+        reference and earn no calculation credit.
+      </p>
 
       {inputs.length > 0 && (
         <div className="mt-8">
