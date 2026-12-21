@@ -1,0 +1,350 @@
+/* Subject environment: scene, equipment interaction and entry motion.
+   Motion serves orientation only: items settle in once, the liquid sheen is
+   slow, and a single drop falls when the burette is selected. */
+
+.env-scene {
+  position: relative;
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid rgba(221, 209, 200, 0.9);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 28px 60px -34px rgba(29, 27, 26, 0.35);
+  background: #f7f4f0;
+}
+
+.env-stage {
+  position: relative;
+  aspect-ratio: 960 / 520;
+  width: 100%;
+}
+
+.env-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Desktop: a taller, cinematic stage; the SVG letterboxes seamlessly. */
+@media (min-width: 1024px) {
+  .env-stage {
+    aspect-ratio: auto;
+    height: 440px;
+  }
+}
+
+.env-item {
+  animation: env-settle 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.env-item--2 { animation-delay: 0.08s; }
+.env-item--3 { animation-delay: 0.16s; }
+.env-item--4 { animation-delay: 0.24s; }
+
+@keyframes env-settle {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.env-meniscus {
+  animation: env-sheen 6s ease-in-out infinite;
+}
+@keyframes env-sheen {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.env-drop {
+  animation: env-drip 1.3s cubic-bezier(0.4, 0, 0.9, 0.6) 1 both;
+}
+@keyframes env-drip {
+  0% { transform: translateY(0); opacity: 1; }
+  85% { transform: translateY(44px); opacity: 1; }
+  100% { transform: translateY(48px); opacity: 0; }
+}
+
+.env-hot {
+  cursor: pointer;
+  outline: none;
+}
+.env-hot .env-ring {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.env-hot:hover .env-ring,
+.env-hot.is-on .env-ring,
+.env-hot:focus-visible .env-ring {
+  opacity: 1;
+}
+.env-hot:focus-visible {
+  outline: 2px solid #f26a21;
+  outline-offset: 2px;
+}
+
+.env-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 14px 14px 0;
+}
+@media (min-width: 640px) {
+  .env-chips { display: flex; flex-wrap: wrap; }
+}
+.env-chip {
+  min-height: 44px;
+  cursor: pointer;
+  border-radius: 999px;
+  border: 1px solid #ddd1c8;
+  background: rgba(255, 255, 255, 0.7);
+  padding: 0 12px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #1d1b1a;
+  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+}
+.env-chip:hover { border-color: rgba(242, 106, 33, 0.6); }
+.env-chip.is-on {
+  background: #1d1b1a;
+  border-color: #1d1b1a;
+  color: #f4f0ec;
+}
+.env-chip:focus-visible {
+  outline: 2px solid #f26a21;
+  outline-offset: 3px;
+}
+
+.env-caption {
+  padding: 14px 16px 18px;
+}
+@media (min-width: 640px) {
+  .env-caption { min-height: 118px; }
+}
+.env-caption-name {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.env-caption-use {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #1d1b1a;
+}
+.env-caption-link {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #c94b12;
+}
+.env-caption-note {
+  margin-top: 10px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: #6f6964;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .env-item,
+  .env-meniscus,
+  .env-drop {
+    animation: none !important;
+  }
+  .env-hot .env-ring,
+  .env-chip {
+    transition: none !important;
+  }
+}
+
+/* Lab entry veil */
+.env-veil {
+  animation: env-veil-in 0.42s ease both;
+}
+.env-veil-line {
+  transform-origin: left center;
+  animation: env-veil-line 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes env-veil-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes env-veil-line {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .env-veil,
+  .env-veil-line {
+    animation: none !important;
+  }
+}
+
+/* ---------- Per-scene motion (only while an item is selected, or once) ---------- */
+
+/* Pharmacology: curves draw in once per change; the receptor pocket glows softly. */
+.env-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: env-draw 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes env-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* Pharmaceutics: pestle rocks and dust lifts while the mortar is selected. */
+.env-pestle {
+  transform-box: view-box;
+  transform-origin: 180px 300px;
+}
+.env-pestle.is-active {
+  animation: env-grind 1.1s ease-in-out 3;
+}
+@keyframes env-grind {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(7deg); }
+}
+.env-grind-dust {
+  opacity: 0;
+}
+.env-grind-dust.is-active {
+  opacity: 1;
+  animation: env-dust 1.6s ease-out 2;
+}
+@keyframes env-dust {
+  0% { transform: translateY(0); opacity: 0.2; }
+  50% { transform: translateY(-5px); opacity: 1; }
+  100% { transform: translateY(-2px); opacity: 0.6; }
+}
+/* Mixing: the impeller turns slowly while the vessel is selected. */
+.env-impeller {
+  transform-box: view-box;
+  transform-origin: 456px 354px;
+}
+.env-impeller.is-active {
+  animation: env-spin 2.4s linear infinite;
+}
+@keyframes env-spin {
+  to { transform: rotate(360deg); }
+}
+.env-tablets {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.env-tablets.is-active {
+  transform: translateY(-4px);
+}
+.env-capsule .env-cap-a,
+.env-capsule .env-cap-b {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.env-capsule.is-active .env-cap-a {
+  transform: translate(-6px, -4px) rotate(-8deg);
+}
+.env-capsule.is-active .env-cap-b {
+  transform: translate(6px, -4px) rotate(8deg);
+}
+.env-jar {
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.env-jar.is-active {
+  transform: translateY(-4px);
+}
+
+/* Clinical: the monitor trace draws once when its item is selected. */
+.env-trace {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: env-draw 1.4s ease-out both;
+}
+
+/* Segmented controls share the chip styling. */
+.env-seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 14px 14px 0;
+}
+@media (min-width: 640px) {
+  .env-seg { display: flex; flex-wrap: wrap; }
+}
+
+/* Dark tone (pharmacology). */
+.env-scene--dark {
+  background: #1d1a33;
+  border-color: rgba(185, 173, 255, 0.22);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 28px 60px -34px rgba(0, 0, 0, 0.6);
+}
+.env-scene--dark .env-chip {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(185, 173, 255, 0.3);
+  color: #e9e5ff;
+}
+.env-scene--dark .env-chip:hover { border-color: rgba(242, 106, 33, 0.7); }
+.env-scene--dark .env-chip.is-on {
+  background: #b9adff;
+  border-color: #b9adff;
+  color: #1d1a33;
+}
+.env-scene--dark .env-caption-use { color: #e9e5ff; }
+.env-scene--dark .env-caption-note { color: #a79fd0; }
+.env-scene--dark .env-caption-link { color: #f2a07a; }
+
+@media (max-width: 639px) {
+  .env-caption { min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .env-draw,
+  .env-trace,
+  .env-pestle.is-active,
+  .env-grind-dust.is-active,
+  .env-impeller.is-active,
+  .env-tablets,
+  .env-capsule .env-cap-a,
+  .env-capsule .env-cap-b,
+  .env-jar,
+  .env-scene .env-field,
+  .env-scene [style*="transition"] {
+    animation: none !important;
+    transition: none !important;
+  }
+  .env-draw,
+  .env-trace {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---------- Mobile compaction (<640px): artwork keeps full size; controls become one touch strip ---------- */
+@media (max-width: 639px) {
+  .env-chips {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 10px 12px 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(29, 27, 26, 0.25) transparent;
+    -webkit-overflow-scrolling: touch;
+  }
+  .env-chip {
+    flex: 0 0 auto;
+    min-height: 40px;
+    scroll-snap-align: start;
+    padding: 0 14px;
+    white-space: nowrap;
+  }
+  .env-seg {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 10px 12px 0;
+    gap: 6px;
+  }
+  .env-seg > * { flex: 0 0 auto; }
+  .env-controls { padding-bottom: 0; }
+  .env-caption { padding: 10px 14px 14px; }
+  .env-caption-use { margin-top: 4px; font-size: 13.5px; line-height: 1.45; }
+  .env-caption-note { margin-top: 6px; }
+}
+.env-chips::-webkit-scrollbar { height: 4px; }
+.env-chips::-webkit-scrollbar-thumb { background: rgba(29, 27, 26, 0.22); border-radius: 4px; }

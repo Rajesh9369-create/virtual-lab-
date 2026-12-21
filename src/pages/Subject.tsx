@@ -14,6 +14,12 @@ import TopicRow from "../components/subject/TopicRow";
 import LearningPath from "../components/subject/LearningPath";
 import SourceBadge from "../components/curriculum/SourceBadge";
 import PathwayRail from "../components/curriculum/PathwayRail";
+import {
+  builtSceneForSubject,
+  environmentForSubject,
+} from "../data/subjectEnvironments";
+import SubjectEnvironmentHero from "../components/subject/environment/SubjectEnvironmentHero";
+import ExperimentPreviewCard from "../components/subject/environment/ExperimentPreviewCard";
 
 const RESOURCE_CATEGORIES = [
   {
@@ -52,6 +58,10 @@ export default function Subject({
   year: CurriculumYear;
   subject: Subject;
 }) {
+  const env = environmentForSubject(subject.id);
+  const builtScene = builtSceneForSubject(subject.id);
+  const linkedExperiments = EXPERIMENTS.filter((e) => e.subjectId === subject.id);
+
   /* Opening a subject becomes part of the learning record. */
   useEffect(() => {
     recordEvent({
@@ -60,6 +70,34 @@ export default function Subject({
       label: `Opened ${subject.name}`,
     });
   }, [subject.id, subject.name]);
+
+  const heroFirst = Boolean(env && builtScene);
+  const hasAvailableLink = linkedExperiments.some((e) => e.status === "AVAILABLE");
+  const descBlock = (
+    <>
+          {subject.description && (
+            <p className="mt-6 max-w-xl text-base leading-relaxed text-smoke sm:text-lg">
+              {subject.description}
+            </p>
+          )}
+
+          <div className="mt-9 flex flex-wrap items-center gap-3 border-t border-clay pt-6">
+            <span className="inline-flex items-center gap-2.5 rounded-full bg-ink px-3.5 py-1.5">
+              <span
+                className="relative flex h-1.5 w-1.5"
+                aria-hidden="true"
+              >
+                <span className="absolute inline-flex h-full w-full animate-pulse-soft rounded-full bg-ember" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-ember" />
+              </span>
+              <span className="font-mono text-[9.5px] font-medium uppercase tracking-[0.2em] text-bone">
+                Learning environment in development
+              </span>
+            </span>
+            <SourceBadge status={subject.source.status} />
+          </div>
+    </>
+  );
 
   return (
     <>
@@ -105,30 +143,15 @@ export default function Subject({
             <span className="text-ember">.</span>
           </h1>
 
-          {subject.description && (
-            <p className="mt-6 max-w-xl text-base leading-relaxed text-smoke sm:text-lg">
-              {subject.description}
-            </p>
+          {env && builtScene && (
+            <SubjectEnvironmentHero env={env} linked={linkedExperiments} />
           )}
+          {heroFirst && descBlock}
 
-          <div className="mt-9 flex flex-wrap items-center gap-3 border-t border-clay pt-6">
-            <span className="inline-flex items-center gap-2.5 rounded-full bg-ink px-3.5 py-1.5">
-              <span
-                className="relative flex h-1.5 w-1.5"
-                aria-hidden="true"
-              >
-                <span className="absolute inline-flex h-full w-full animate-pulse-soft rounded-full bg-ember" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-ember" />
-              </span>
-              <span className="font-mono text-[9.5px] font-medium uppercase tracking-[0.2em] text-bone">
-                Learning environment in development
-              </span>
-            </span>
-            <SourceBadge status={subject.source.status} />
-          </div>
+          {!heroFirst && descBlock}
 
-          {/* Visual identity for the subject */}
-          {(() => {
+          {/* Visual identity for the subject: a built environment replaces the static figure */}
+          {heroFirst ? null : (() => {
             const visual = visualForSubject(subject.name);
             return (
               <figure className="relative mt-10 overflow-hidden rounded-[24px] border border-clay bg-sand">
@@ -259,21 +282,34 @@ export default function Subject({
                   Practicals
                 </h2>
                 <span className="font-mono text-[10px] tracking-[0.26em] text-smoke/70">
-                  NOT YET PUBLISHED
+                  {hasAvailableLink ? "CONNECTED EXPERIMENTS" : "NOT YET PUBLISHED"}
                 </span>
               </div>
 
               <p className="mt-5 max-w-xl text-sm leading-relaxed text-smoke">
-                No verified practical records are published for this subject
-                yet. Practical listings, associated topics and experiment
-                references will appear here once verified.
+                {hasAvailableLink
+                  ? "Experiments connected to this subject are listed below. Their curriculum mapping is still being verified."
+                  : "No verified practical records are published for this subject yet. Practical listings, associated topics and experiment references will appear here once verified."}
               </p>
 
               {/* Experiments registered against this subject */}
               {(() => {
-                const linked = EXPERIMENTS.filter(
-                  (e) => e.subjectId === subject.id
-                );
+                const linked = linkedExperiments;
+                if (linked.length > 0 && env && builtScene) {
+                  return (
+                    <ul className="mt-8 grid gap-5 sm:grid-cols-2">
+                      {linked.map((experiment) => (
+                        <li key={experiment.id}>
+                          <ExperimentPreviewCard
+                            experiment={experiment}
+                            surface={env.palette.surface}
+                            scientific={env.palette.scientific}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  );
+                }
                 if (linked.length === 0) {
                   return (
                     <p className="mt-6 max-w-xl text-xs leading-relaxed text-smoke">
