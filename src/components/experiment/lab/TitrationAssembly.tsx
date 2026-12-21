@@ -1,8 +1,10 @@
+import { useCallback, useState } from "react";
 import type { BenchItem, TitrationModel } from "../../../engine/types";
+import BuretteMagnifier from "./BuretteMagnifier";
+import BenchArt from "./BenchArt";
 import type { ExperimentTheme } from "../../../engine/theme";
 import type { TitrationView } from "../../../engine/titration";
 import { PHASE_LABEL } from "../../../engine/titration";
-import { GlassObject } from "./LabScene";
 import { anim } from "./anim";
 
 /** Design canvas for the assembled apparatus. */
@@ -62,6 +64,8 @@ export default function TitrationAssembly({
   highlights,
   compactFlask = false,
 }: Props) {
+  const [magnifying, setMagnifying] = useState(false);
+  const closeMagnifier = useCallback(() => setMagnifying(false), []);
   const t = theme;
   const burette = items.find((i) => i.id === "app-burette");
   const flask = items.find((i) => i.id === "app-flask");
@@ -107,6 +111,16 @@ export default function TitrationAssembly({
         transformOrigin: "bottom center",
       }}
     >
+      <BenchArt
+        buretteFill={buretteFill}
+        flaskFill={flaskFill}
+        flaskColour={view.phase === "empty" ? undefined : view.colour}
+        flow={flow}
+        reagentA={items.find((i) => i.id === "mat-acid")?.name ?? "Reagent A"}
+        reagentB={items.find((i) => i.id === "mat-base")?.name ?? "Reagent B"}
+        scaleMax={model.buretteCapacity}
+      />
+
       {/* ---------------- stand ---------------- */}
       {stand && (
         <button
@@ -168,43 +182,9 @@ export default function TitrationAssembly({
         >
           {(targetId === burette.id || glow(burette.id)) &&
             focus(glow(burette.id))}
-          <GlassObject shape="burette" fill={buretteFill} theme={t} />
+          <span className="block h-[380px] w-[44px]" aria-hidden="true" />
         </button>
       )}
-
-      {/* ---------------- stopcock + tip ---------------- */}
-      <div
-        className="absolute left-1/2 -translate-x-1/2"
-        style={{ top: 378 }}
-        aria-hidden="true"
-      >
-        <span
-          className="relative block h-[22px] w-[36px] rounded-[5px]"
-          style={{
-            background:
-              "linear-gradient(180deg, rgba(255,255,255,0.48), rgba(255,255,255,0.14))",
-            boxShadow: "inset 0 0 0 1px rgba(220,238,255,0.4)",
-          }}
-        >
-          <span
-            className="absolute left-1/2 top-1/2 h-[11px] w-[48px] rounded-[5px]"
-            style={{
-              ...anim.objectRotate(flow === "none" ? -58 : 0, 540),
-              background: "linear-gradient(180deg,#F58B4D,#C94B12)",
-              boxShadow: "0 4px 11px rgba(0,0,0,0.6)",
-              translate: "-50% -50%",
-            }}
-          />
-        </span>
-        <span
-          className="mx-auto block h-[34px] w-[13px]"
-          style={{
-            background:
-              "linear-gradient(90deg, rgba(255,255,255,0.2), rgba(255,255,255,0.52) 45%, rgba(255,255,255,0.16))",
-            clipPath: "polygon(15% 0, 85% 0, 66% 100%, 34% 100%)",
-          }}
-        />
-      </div>
 
       {/* ---------------- liquid delivery ---------------- */}
       <div
@@ -252,12 +232,7 @@ export default function TitrationAssembly({
         >
           {(targetId === flask.id || glow(flask.id)) &&
             focus(glow(flask.id))}
-          <GlassObject
-            shape="flask"
-            fill={flaskFill}
-            colour={view.phase === "empty" ? undefined : view.colour}
-            theme={t}
-          />
+          <span className="block h-[160px] w-[190px]" aria-hidden="true" />
           {view.phase === "endpoint" && (
             <span
               aria-hidden="true"
@@ -314,9 +289,21 @@ export default function TitrationAssembly({
             >
               delivered {view.delivered.toFixed(2)} mL
             </p>
+            <button
+              type="button"
+              onClick={() => setMagnifying(true)}
+              className="mt-1.5 flex min-h-[44px] w-full items-center justify-center rounded-xl border px-3 font-mono text-[10px] uppercase tracking-[0.16em]"
+              style={{ borderColor: t.panel.border, color: t.panel.text }}
+            >
+              Magnify meniscus
+            </button>
           </div>
         </CounterScale>
       </span>
+
+      {magnifying && (
+        <BuretteMagnifier reading={view.buretteReading} capacity={model.buretteCapacity} onClose={closeMagnifier} />
+      )}
 
       {/* ---------------- flask state ---------------- */}
       {!compactFlask && (
