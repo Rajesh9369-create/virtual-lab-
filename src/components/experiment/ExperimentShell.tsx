@@ -1107,7 +1107,18 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           onInteract={runInteraction}
           onRestart={restartExperiment}
           onContinue={() => {
-            setStage("observe");
+            /* Prepare → Perform → Observe. Perform must not be skipped. */
+            if (stage === "prepare") {
+              const firstPerform = experiment.steps.find(
+                (st) => st.phase === "perform"
+              );
+              if (firstPerform) {
+                dispatch({ type: "SET_STEP", index: firstPerform.index });
+              }
+              setStage("perform");
+            } else {
+              setStage("observe");
+            }
             const reduce = window.matchMedia(
               "(prefers-reduced-motion: reduce)"
             ).matches;

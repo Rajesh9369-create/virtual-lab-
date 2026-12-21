@@ -44,3 +44,24 @@
 @media (prefers-reduced-motion: reduce) {
   .ba-prep-drop { display: none; }
 }
+
+/* Dilution bench: flask inversion for mixing, flowing diluent stream, focus ring. */
+@keyframes dl-mix {
+  0% { transform: rotate(0deg); }
+  25% { transform: rotate(-8deg); }
+  50% { transform: rotate(0deg); }
+  75% { transform: rotate(8deg); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes dl-stream {
+  to { stroke-dashoffset: -24; }
+}
+.dl-stream {
+  stroke-dasharray: 6 6;
+  animation: dl-stream 500ms linear infinite;
+}
+.dl-hit:focus { outline: none; }
+.dl-hit:focus .dl-ring { opacity: 1 !important; stroke-width: 2.5; }
+@media (prefers-reduced-motion: reduce) {
+  .dl-stream { animation: none; }
+}

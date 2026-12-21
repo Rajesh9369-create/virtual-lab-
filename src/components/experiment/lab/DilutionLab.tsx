@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   BenchItem,
   DilutionModel,
@@ -16,7 +16,8 @@ import {
   maxTargetConcentration,
 } from "../../../engine/dilution";
 import { anim, useFitScale } from "./anim";
-import { GlassObject, LabEnvironment } from "./LabScene";
+import { LabEnvironment } from "./LabScene";
+import { DilutionBench, useDilutionAnimation, type DilItem } from "./DilutionBench";
 import EvidencePanel from "../../evidence/EvidencePanel";
 import { referencesForExperiment } from "../../../data/references";
 
@@ -50,11 +51,16 @@ export default function DilutionLab({
   const [wrongId, setWrongId] = useState<string | null>(null);
   const [showWhy, setShowWhy] = useState(false);
   const [showProcedure, setShowProcedure] = useState(false);
-  const [pouring, setPouring] = useState(false);
   const nudgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pourTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /* True while a preparation animation runs: bench taps and the primary control are ignored. */
+  const busyRef = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const onBusy = useCallback((b: boolean) => {
+    busyRef.current = b;
+    setBusy(b);
+  }, []);
 
-  const { ref: fitRef, scale, portrait } = useFitScale(
+  const { ref: fitRef, scale } = useFitScale(
     { width: 760, height: 700 },
     { width: 420, height: 760 },
     0.8,
@@ -64,7 +70,6 @@ export default function DilutionLab({
   useEffect(
     () => () => {
       if (nudgeTimer.current) clearTimeout(nudgeTimer.current);
-      if (pourTimer.current) clearTimeout(pourTimer.current);
     },
     []
   );
@@ -94,12 +99,6 @@ export default function DilutionLab({
   const aliquotLocked = state.flags[DILUTION_KEYS.transferredConfirmed] === true;
   const maxConcentration = maxTargetConcentration(model, dstate.targetVolume);
   const vesselIndex = Math.max(0, model.vesselVolumes.indexOf(dstate.targetVolume));
-  const nameOf = (item: BenchItem) =>
-    item.id === "app-flask" ? `Volumetric flask ${dstate.targetVolume} mL` : item.name;
-  const noteOf = (item: BenchItem) =>
-    item.id === "app-stock"
-      ? `${derived.stockRemainingVolume.toFixed(0)} of ${model.stockBottleVolume} mL left (simulation)`
-      : item.note;
 
   const primaryInteraction = procedure.allowedInteractions.find(
     (i) => !state.completedActions.includes(i.id)
@@ -115,10 +114,23 @@ export default function DilutionLab({
     (i) => i.id === "dil-set-aliquot"
   );
 
-  const actionFor = (item: BenchItem) =>
-    item.id === target ? procedure.requiredAction : "Not needed for this step";
+  /* Preparation animations are driven by the engine's confirmed transfer and
+     make-up flags. They show the state change; they never set a quantity. */
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const dilAnim = useDilutionAnimation(
+    state.flags[DILUTION_KEYS.transferredConfirmed] === true,
+    state.flags[DILUTION_KEYS.madeUp] === true,
+    derived.flaskFillPercent,
+    (aliquotSet ?? 0) / model.aliquotRange.max,
+    reducedMotion,
+    onBusy
+  );
 
   const handleSelect = (item: BenchItem) => {
+    if (busyRef.current) return;
     const interaction = procedure.allowedInteractions.find(
       (i) => i.targetId === item.id && !state.completedActions.includes(i.id)
     );
@@ -138,25 +150,45 @@ export default function DilutionLab({
     }, 3200);
   };
 
-  const runPour = (fn: () => void) => {
-    setPouring(true);
-    fn();
-    if (pourTimer.current) clearTimeout(pourTimer.current);
-    pourTimer.current = setTimeout(() => setPouring(false), 900);
-  };
 
   const targetName =
     items.find((i) => i.id === target)?.name ?? "the apparatus";
 
-  /* Flask + pipette + stock, laid out along the bench. */
-  const stock = items.find((i) => i.id === "app-stock");
-  const pipette = items.find((i) => i.id === "app-pipette");
-  const flask = items.find((i) => i.id === "app-flask");
-  const solvent = items.find((i) => i.id === "app-solvent");
-
-  const benchItems = [stock, pipette, flask, solvent].filter(
-    (i): i is BenchItem => Boolean(i)
-  );
+  /* Bench equipment: each item carries its own state for the drawn bench. */
+  const isDone = (targetId: string) =>
+    procedure.completedActions.some((id) =>
+      experiment.steps.some((st) =>
+        st.interactions.some((ii) => ii.id === id && ii.targetId === targetId)
+      )
+    );
+  const dilItem = (id: string, isTargetOverride?: boolean): DilItem => {
+    const isTarget = isTargetOverride ?? id === target;
+    return {
+      id,
+      name: id === "app-flask" ? `Volumetric flask ${dstate.targetVolume} mL` : items.find((i) => i.id === id)?.name ?? id,
+      action: isTarget ? procedure.requiredAction : "Not needed for this step",
+      isTarget,
+      done: isDone(id) && !isTarget,
+      wrong: wrongId === id,
+      enabled: true,
+    };
+  };
+  const dilItems = {
+    stock: dilItem("app-stock"),
+    pipette: dilItem("app-pipette"),
+    flask: dilItem("app-flask"),
+    solvent: dilItem("app-solvent"),
+  };
+  const pickItem = (id: string) => {
+    if (busyRef.current) return;
+    if (id === "app-pipette" && aliquotInteraction && primaryInteraction?.id === "dil-set-aliquot") {
+      setWrongId(null);
+      setNudge("Set the aliquot with the control in the panel: V₁ = C₂ × V₂ ÷ C₁.");
+      return;
+    }
+    const item = items.find((i) => i.id === id);
+    if (item) handleSelect(item);
+  };
 
   return (
     <div className="flex h-[calc(100dvh-76px)] min-h-[520px] w-full flex-col overflow-hidden">
@@ -249,129 +281,18 @@ export default function DilutionLab({
           label="Formulation bench with stock solution, pipette and volumetric flask"
         >
           <div ref={fitRef} className="absolute inset-0">
-            <div
-              className={
-                portrait
-                  ? "absolute inset-x-0 bottom-[8%] flex items-end justify-center gap-4 px-3"
-                  : "absolute inset-x-0 bottom-[18%] flex items-end justify-center gap-10 px-[6%] lg:gap-16"
-              }
-            >
-              {benchItems.map((item) => {
-                const isTarget = item.id === target;
-                const isWrong = wrongId === item.id;
-                const done = procedure.completedActions.some((id) => {
-                  for (const st of experiment.steps) {
-                    const f = st.interactions.find((ii) => ii.id === id);
-                    if (f) return f.targetId === item.id;
-                  }
-                  return false;
-                });
-                const fill =
-                  item.id === "app-flask"
-                    ? derived.flaskFillPercent
-                    : item.id === "app-stock"
-                      ? derived.stockRemainingPercent
-                      : (state.fillLevels[item.id] ?? item.fill ?? 0);
-
-                return (
-                  <span
-                    key={item.id}
-                    className="group relative flex shrink-0 flex-col items-center"
-                    style={{
-                      width: Math.round(160 * scale),
-                      height: Math.round(260 * scale),
-                    }}
-                  >
-                    {isTarget && (
-                      <span
-                        aria-hidden="true"
-                        className={`absolute -inset-4 rounded-[26px] ${anim.focusTarget} motion-reduce:animate-none`}
-                        style={{
-                          background: `radial-gradient(50% 50% at 50% 60%, ${theme.accentGlow}, transparent 72%)`,
-                        }}
-                      />
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleSelect(item)}
-                      aria-label={`${nameOf(item)} — ${noteOf(item)}. ${actionFor(item)}`}
-                      className={`absolute bottom-0 left-1/2 cursor-pointer rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
-                        isWrong ? anim.shakeSoft : ""
-                      } ${
-                        isTarget
-                          ? "brightness-125"
-                          : "opacity-80 transition-[filter,opacity] duration-300 hover:opacity-100 hover:brightness-110"
-                      } ${target && !isTarget ? "opacity-45 saturate-[0.6]" : ""}`}
-                      style={{
-                        width: 160,
-                        height: 260,
-                        transform: `translateX(-50%) scale(${scale})`,
-                        transformOrigin: "bottom center",
-                      }}
-                    >
-                      <GlassObject
-                        shape={item.shape}
-                        fill={fill}
-                        colour={undefined}
-                        theme={theme}
-                      />
-                    </button>
-
-                    <span
-                      className={`pointer-events-none absolute -top-1 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-full border px-2.5 py-1 text-center backdrop-blur-md transition-all duration-300 ${
-                        isTarget ? `${anim.hintBob} opacity-100` : "translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100"
-                      }`}
-                      style={{
-                        background: theme.panel.background,
-                        borderColor: theme.panel.border,
-                      }}
-                    >
-                      <span
-                        className="block text-[10.5px] font-medium"
-                        style={{ color: theme.panel.text }}
-                      >
-                        {nameOf(item)}
-                      </span>
-                      <span
-                        className="mt-0.5 block text-[8.5px]"
-                        style={{ color: theme.panel.muted }}
-                      >
-                        {isTarget ? procedure.requiredAction : noteOf(item)}
-                      </span>
-                    </span>
-
-                    {done && !isTarget && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute right-0 top-0 z-30 flex h-[17px] w-[17px] items-center justify-center rounded-full text-[8.5px] font-bold text-white"
-                        style={{ background: theme.accent }}
-                      >
-                        ✓
-                      </span>
-                    )}
-                  </span>
-                );
-              })}
-            </div>
-
-            {/* pouring indicator */}
-            {pouring && (
-              <span
-                aria-hidden="true"
-                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full px-3 py-1.5 backdrop-blur-md"
-                style={{
-                  background: theme.panel.background,
-                  border: `1px solid ${theme.accent}`,
-                }}
-              >
-                <span
-                  className="font-mono text-[9px] uppercase tracking-[0.18em]"
-                  style={{ color: theme.accent }}
-                >
-                  Transferring…
-                </span>
-              </span>
-            )}
+            <DilutionBench
+              anim={dilAnim}
+              stockPct={derived.stockRemainingPercent}
+              flaskPct={derived.flaskFillPercent}
+              aliquot={aliquotSet ?? null}
+              aliquotMax={model.aliquotRange.max}
+              targetVolume={dstate.targetVolume}
+              items={dilItems}
+              onPick={pickItem}
+              scale={scale}
+              reduced={reducedMotion}
+            />
 
             {/* the governing relation, always visible */}
             <div
@@ -445,16 +366,11 @@ export default function DilutionLab({
               <button
                 type="button"
                 onClick={() => {
-                  if (
-                    primaryInteraction.id === "dil-transfer" ||
-                    primaryInteraction.id === "dil-make-up"
-                  ) {
-                    runPour(() => onInteract(primaryInteraction));
-                    return;
-                  }
+                  if (busyRef.current) return;
                   onInteract(primaryInteraction);
                 }}
-                className="mt-3 w-full cursor-pointer rounded-xl px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 active:scale-[0.99]"
+                disabled={busy}
+                className="mt-3 w-full cursor-pointer rounded-xl px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
                 style={{
                   background: theme.accent,
                   color: "#fff",
