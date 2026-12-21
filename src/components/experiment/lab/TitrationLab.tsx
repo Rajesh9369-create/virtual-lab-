@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   BenchItem,
   Experiment,
@@ -115,7 +115,17 @@ export default function TitrationLab({
   const actionFor = (item: BenchItem) =>
     item.id === target ? procedure.requiredAction : "Not needed for this step";
 
+  /* A preparation animation is running: ignore new selections until it ends,
+     so one visible transfer can never be duplicated by a second tap. */
+  const prepBusyRef = useRef(false);
+  const [prepBusy, setPrepBusy] = useState(false);
+  const onPrepBusy = useCallback((busy: boolean) => {
+    prepBusyRef.current = busy;
+    setPrepBusy(busy);
+  }, []);
+
   const handleSelect = (item: BenchItem) => {
+    if (prepBusyRef.current) return;
     const interaction = procedure.allowedInteractions.find(
       (i) => i.targetId === item.id && !state.completedActions.includes(i.id)
     );
@@ -174,7 +184,11 @@ export default function TitrationLab({
   const [slowNear, setSlowNear] = useState(false);
   const slowNearRef = useRef(false);
   slowNearRef.current = slowNear;
-  const stallTicks = useRef(0);
+  /* Time of the last engine change while holding. A slow render can delay a
+     commit by hundreds of ms, so the stall guard is time-based, not tick-based. */
+  const stallSince = useRef(0);
+  const deliveredRef = useRef(delivered);
+  deliveredRef.current = delivered;
   const dropCount = useRef(0);
   const deliverRef = useRef<() => void>(() => {});
   const tickRef = useRef<() => void>(() => {});
@@ -205,13 +219,15 @@ export default function TitrationLab({
   };
   tickRef.current = () => {
     if (!holdingRef.current) return;
-    stallTicks.current += 1;
     /* If the engine stops accepting delivery (for example after the final
        reading is recorded), stop instead of advancing the display. */
-    if (stallTicks.current > 12) {
+    if (Date.now() - stallSince.current > 2500) {
       stopHold();
       return;
     }
+    /* Wait for the engine to catch up if the display lags by more than 0.2 mL,
+       so the hold never runs ahead of what is actually delivered. */
+    if (latestRef.current - deliveredRef.current > 0.2 + 1e-9) return;
     deliverRef.current();
   };
 
@@ -220,7 +236,7 @@ export default function TitrationLab({
     if (holdingRef.current) return;
     holdingRef.current = true;
     setHolding(true);
-    stallTicks.current = 0;
+    stallSince.current = Date.now();
     latestRef.current = Math.max(latestRef.current, delivered);
     deliverRef.current();
     const schedule = () => {
@@ -241,7 +257,7 @@ export default function TitrationLab({
   useEffect(() => {
     if (holdingRef.current && delivered < lastDelivered.current - 1e-9) stopHold();
     if (!holdingRef.current) latestRef.current = delivered;
-    if (delivered !== lastDelivered.current) stallTicks.current = 0;
+    if (delivered !== lastDelivered.current) stallSince.current = Date.now();
     lastDelivered.current = delivered;
   }, [delivered]);
 
@@ -412,13 +428,19 @@ export default function TitrationLab({
               dropSignal={dropSignal}
               /* The stopcock is live only once the burette is filled and the flask is
                  prepared, so delivery never starts with nothing in place. */
-              onStopcockDown={stopcockReady ? (e) => {
+              prepFlags={{
+                buretteFilled,
+                aliquotAdded,
+                indicatorAdded,
+              }}
+              onPrepBusy={onPrepBusy}
+              onStopcockDown={stopcockReady && !prepBusy ? (e) => {
                 if (!titrateStep) return;
                 indicateFlow();
                 startHold(e);
               } : undefined}
               onStopcockUp={stopHold}
-              onStopcockClick={stopcockReady ? (e) => {
+              onStopcockClick={stopcockReady && !prepBusy ? (e) => {
                 /* Keyboard activation (no pointer): exactly one increment. */
                 if (e.detail !== 0 || !titrateStep) return;
                 deliverRef.current();
@@ -558,8 +580,11 @@ export default function TitrationLab({
             {primaryInteraction && !isTitrateStep && (
               <button
                 type="button"
-                onClick={() => onInteract(primaryInteraction)}
-                disabled={isFinalRecord && (!view.finished || view.phase === "overshot")}
+                onClick={() => {
+                  if (prepBusyRef.current) return;
+                  onInteract(primaryInteraction);
+                }}
+                disabled={prepBusy || (isFinalRecord && (!view.finished || view.phase === "overshot"))}
                 className="mt-3 min-h-[44px] w-full cursor-pointer rounded-xl px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
                 style={{
                   background: theme.accent,

@@ -22,6 +22,8 @@ export type BenchArtProps = {
   scaleMax: number;
   /** Simulation phase: endpoint and overshoot mark the flask outline. */
   phase?: string;
+  /** True during the indicator swirl (a preparation animation, not a measurement). */
+  swirl?: boolean;
 };
 
 const TUBE = { x: 213, w: 44, top: 4, bottom: 378 };
@@ -39,6 +41,7 @@ export default function BenchArt({
   reagentB,
   scaleMax,
   phase,
+  swirl = false,
 }: BenchArtProps) {
   const outline =
     phase === "endpoint" ? "#8fe3b0" : phase === "overshot" ? "#ff9d7a" : "#e6f1f8";
@@ -260,7 +263,7 @@ export default function BenchArt({
             }}
           />
         )}
-        {flaskH > 0 && open && (
+        {flaskH > 0 && (open || swirl) && (
           <ellipse cx="235" cy={flaskLiquidTop} rx="64" ry="2.4" fill="#e6f6ff" opacity="0.75" className="ba-wobble" />
         )}
         <rect x="186" y="560" width="4" height="84" fill="#ffffff" opacity="0.22" />

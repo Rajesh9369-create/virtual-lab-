@@ -4,10 +4,13 @@ import type { BenchItem, TitrationModel } from "../../../engine/types";
 import BuretteMagnifier from "./BuretteMagnifier";
 import BenchArt from "./BenchArt";
 import "./bench-delivery.css";
+import { PreparationOverlay, usePreparationAnimation, type PrepFlags } from "./PreparationAnimation";
 import type { ExperimentTheme } from "../../../engine/theme";
 import type { TitrationView } from "../../../engine/titration";
 import { PHASE_LABEL } from "../../../engine/titration";
 import { anim } from "./anim";
+
+const NO_PREP_FLAGS: PrepFlags = { buretteFilled: false, aliquotAdded: false, indicatorAdded: false };
 
 /** Design canvas for the assembled apparatus. */
 export const ASSEMBLY_DESIGN = { width: 470, height: 740 };
@@ -34,6 +37,9 @@ type Props = {
   onStopcockDown?: (e: ReactPointerEvent<HTMLButtonElement>) => void;
   onStopcockUp?: () => void;
   onStopcockClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Engine flags that trigger the preparation animations. */
+  prepFlags?: PrepFlags;
+  onPrepBusy?: (busy: boolean) => void;
 };
 
 /** Keeps a readout's text readable inside the scaled canvas. */
@@ -77,6 +83,8 @@ export default function TitrationAssembly({
   onStopcockDown,
   onStopcockUp,
   onStopcockClick,
+  prepFlags = NO_PREP_FLAGS,
+  onPrepBusy,
 }: Props) {
   const [drops, setDrops] = useState<number[]>([]);
   useEffect(() => {
@@ -97,6 +105,12 @@ export default function TitrationAssembly({
     : 0;
   const flaskFill =
     view.flaskVolume > 0 ? Math.min(76, 14 + view.flaskVolume * 1.7) : 0;
+
+  const reduced =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const prep = usePreparationAnimation(prepFlags, flaskFill, reduced, onPrepBusy);
 
   const recede = (id: string) =>
     targetId && targetId !== id ? "opacity-40 saturate-[0.55]" : "";
@@ -133,14 +147,19 @@ export default function TitrationAssembly({
       }}
     >
       <BenchArt
-        buretteFill={buretteFill}
-        flaskFill={flaskFill}
+        buretteFill={prep.buretteVisual ?? buretteFill}
+        flaskFill={prep.flaskVisual ?? flaskFill}
+        swirl={prep.swirl}
         flaskColour={view.phase === "empty" ? undefined : view.colour}
         flow={holding ? "drops" : flow}
         phase={view.phase}
         reagentA={items.find((i) => i.id === "mat-acid")?.name ?? "Reagent A"}
         reagentB={items.find((i) => i.id === "mat-base")?.name ?? "Reagent B"}
         scaleMax={model.buretteCapacity}
+      />
+      <PreparationOverlay
+        state={prep}
+        dropColour={model.indicator.acidicColour}
       />
 
       {/* ---------------- stand ---------------- */}
