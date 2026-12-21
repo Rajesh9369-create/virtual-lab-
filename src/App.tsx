@@ -3,6 +3,7 @@ import Header from "./components/Header";
 import Footer from "./components/Footer";
 import Home from "./pages/Home";
 import Curriculum from "./pages/Curriculum";
+import BPharm from "./pages/BPharm";
 import Subject from "./pages/Subject";
 import Lab from "./pages/Lab";
 import Experiment from "./pages/Experiment";
@@ -22,6 +23,7 @@ import { findExperiment } from "./data/experiments";
 const TITLES: Record<string, string> = {
   "/": "Pharma Virtual Lab — Interactive Pharm.D Learning",
   "/curriculum": "Curriculum — Pharma Virtual Lab",
+  "/bpharm": "B.Pharm Curriculum — Pharma Virtual Lab",
   "/lab": "The Virtual Lab — Pharma Virtual Lab",
   "/progress": "Progress — Pharma Virtual Lab",
   "/clinical": "Clinical Pharmacy — Pharma Virtual Lab",
@@ -47,6 +49,9 @@ export default function App() {
   /* Keep the document title in sync with the route. */
   useEffect(() => {
     let title = TITLES[path] ?? "Pharma Virtual Lab";
+    if (path.startsWith("/bpharm") && !TITLES[path]) {
+      title = "B.Pharm Curriculum — Pharma Virtual Lab";
+    }
     if (subjectMatch) {
       title = `${subjectMatch.subject.name} — ${subjectMatch.year.label} — Pharma Virtual Lab`;
     } else if (experimentSlug) {
@@ -72,7 +77,9 @@ export default function App() {
     closeEvidenceDrawers();
   }, [path]);
 
-  const page = subjectMatch ? (
+  const page = path.startsWith("/bpharm") ? (
+    <BPharm path={path} />
+  ) : subjectMatch ? (
     <Subject year={subjectMatch.year} subject={subjectMatch.subject} />
   ) : experimentSlug ? (
     <Experiment slug={experimentSlug} />

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import PageHeader from "../components/PageHeader";
+import ProgrammeSwitch from "../components/programme/ProgrammeSwitch";
 import Reveal from "../components/Reveal";
 import {
   LIBRARY,
@@ -174,6 +175,10 @@ export default function Lab() {
         title="The Virtual Lab"
         copy="A place where Pharm.D practical learning becomes interactive."
       />
+
+      <div className="container pb-2">
+        <ProgrammeSwitch current="pharmd" />
+      </div>
 
       {/* Library */}
       <section
