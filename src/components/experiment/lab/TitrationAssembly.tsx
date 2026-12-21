@@ -1,7 +1,9 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import type { BenchItem, TitrationModel } from "../../../engine/types";
 import BuretteMagnifier from "./BuretteMagnifier";
 import BenchArt from "./BenchArt";
+import "./bench-delivery.css";
 import type { ExperimentTheme } from "../../../engine/theme";
 import type { TitrationView } from "../../../engine/titration";
 import { PHASE_LABEL } from "../../../engine/titration";
@@ -25,6 +27,13 @@ type Props = {
   highlights?: Record<string, string>;
   /** Portrait phones: the lab shows the flask state as a compact overlay instead. */
   compactFlask?: boolean;
+  /** True while the student is holding the stopcock. */
+  holding?: boolean;
+  /** Increments once per 0.05 mL physical-drop cue (five 0.01 mL steps). */
+  dropSignal?: number;
+  onStopcockDown?: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+  onStopcockUp?: () => void;
+  onStopcockClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
 };
 
 /** Keeps a readout's text readable inside the scaled canvas. */
@@ -63,7 +72,19 @@ export default function TitrationAssembly({
   actionFor,
   highlights,
   compactFlask = false,
+  holding = false,
+  dropSignal = 0,
+  onStopcockDown,
+  onStopcockUp,
+  onStopcockClick,
 }: Props) {
+  const [drops, setDrops] = useState<number[]>([]);
+  useEffect(() => {
+    if (dropSignal === 0) return;
+    setDrops((d) => [...d.slice(-3), dropSignal]);
+    const timer = setTimeout(() => setDrops((d) => d.filter((k) => k !== dropSignal)), 700);
+    return () => clearTimeout(timer);
+  }, [dropSignal]);
   const [magnifying, setMagnifying] = useState(false);
   const closeMagnifier = useCallback(() => setMagnifying(false), []);
   const t = theme;
@@ -115,7 +136,8 @@ export default function TitrationAssembly({
         buretteFill={buretteFill}
         flaskFill={flaskFill}
         flaskColour={view.phase === "empty" ? undefined : view.colour}
-        flow={flow}
+        flow={holding ? "drops" : flow}
+        phase={view.phase}
         reagentA={items.find((i) => i.id === "mat-acid")?.name ?? "Reagent A"}
         reagentB={items.find((i) => i.id === "mat-base")?.name ?? "Reagent B"}
         scaleMax={model.buretteCapacity}
@@ -186,25 +208,55 @@ export default function TitrationAssembly({
         </button>
       )}
 
+      {/* ---------------- reagent bottles: directly selectable ---------------- */}
+      {[
+        { id: "mat-acid", left: 356, label: "acid" },
+        { id: "mat-base", left: 394, label: "base" },
+      ].map((r) => {
+        const item = items.find((i) => i.id === r.id);
+        if (!item) return null;
+        return (
+          <button
+            key={r.id}
+            type="button"
+            onClick={() => onSelectObject(item)}
+            aria-label={`${item.name} reagent bottle. ${actionFor(item)}`}
+            className={`pointer-events-auto absolute top-[570px] h-[90px] w-[38px] cursor-pointer rounded-xl bg-transparent focus:outline-none focus-visible:ring-2 transition-[filter,opacity] duration-500 ${
+              targetId === item.id ? "brightness-125" : "hover:brightness-110"
+            } ${recede(item.id)}`}
+            style={{ left: r.left, touchAction: "manipulation" }}
+          >
+            {(targetId === item.id || glow(item.id)) && focus(glow(item.id))}
+          </button>
+        );
+      })}
+
+      {/* ---------------- stopcock: hold to deliver, tap for one 0.01 mL step ---------------- */}
+      {burette && onStopcockDown && (
+        <button
+          type="button"
+          aria-label="Stopcock. Hold to deliver titrant, release to stop. Keyboard: press Enter for one 0.01 millilitre increment."
+          aria-pressed={holding}
+          onPointerDown={onStopcockDown}
+          onPointerUp={onStopcockUp}
+          onPointerCancel={onStopcockUp}
+          onPointerLeave={onStopcockUp}
+          onClick={onStopcockClick}
+          onContextMenu={(e) => e.preventDefault()}
+          className="pointer-events-auto absolute left-1/2 top-[370px] h-[60px] w-[64px] -translate-x-1/2 cursor-pointer select-none rounded-xl bg-transparent focus:outline-none focus-visible:ring-2"
+          style={{ touchAction: "none", WebkitUserSelect: "none" }}
+        />
+      )}
+
       {/* ---------------- liquid delivery ---------------- */}
       <div
         className="absolute left-1/2 -translate-x-1/2"
         style={{ top: 432, height: 78 }}
         aria-hidden="true"
       >
-        {flow === "drops" &&
-          [0, 1, 2].map((i) => (
-            <span
-              key={i}
-              className={`absolute left-1/2 top-0 h-[12px] w-[9px] -translate-x-1/2 rounded-[50%] ${anim.dropFlow} motion-reduce:animate-none`}
-              style={{
-                background:
-                  "radial-gradient(circle at 34% 28%, #FFFFFF, #C4DCE2)",
-                animationDelay: `${i * 0.24}s`,
-                ["--drop-dist" as string]: "72px",
-              }}
-            />
-          ))}
+        {drops.map((k) => (
+          <span key={k} className="ba-drop" />
+        ))}
         {flow === "stream" && (
           <span
             className={`absolute left-1/2 top-0 h-[76px] w-[6px] -translate-x-1/2 origin-top rounded-full ${anim.stream} motion-reduce:animate-none`}

@@ -7,7 +7,7 @@ import type {
 } from "../../../engine/types";
 import type { SimulationState } from "../../../engine/simulation";
 import type { TitrationView } from "../../../engine/titration";
-import { TITRATION_KEYS, PHASE_LABEL } from "../../../engine/titration";
+import { TITRATION_KEYS, PHASE_LABEL, quantiseVolume } from "../../../engine/titration";
 import type { ExperimentTheme } from "../../../engine/theme";
 import { deriveProcedure } from "../../../engine/procedure";
 import { anim, useFitScale } from "./anim";
@@ -152,6 +152,109 @@ export default function TitrationLab({
   const titrateInteraction =
     procedure.allowedInteractions.find((i) => i.id === "tit-titrate") ??
     experiment.steps.flatMap((st) => st.interactions).find((i) => i.id === "tit-titrate");
+
+  /* ---- Stopcock: hold to deliver. ----
+     Every increment goes through the same titration action as the existing
+     slider and "+0.01 mL" control. Refs hold the latest dispatched value so rapid
+     taps and timer callbacks never reuse a stale prop; releasing, cancelling,
+     losing focus, a reset or an unmount stops delivery at once. */
+  const stopcockReady = buretteFilled && aliquotAdded && indicatorAdded;
+  const [holding, setHolding] = useState(false);
+  const [dropSignal, setDropSignal] = useState(0);
+  const holdingRef = useRef(false);
+  const latestRef = useRef(delivered);
+  const holdStart = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdLoop = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /* The engine's own indicator endpoint volume, read at delivery time. Delivery
+     slows as the reading approaches it so the transition can be observed. */
+  const endpointRef = useRef<number | null>(null);
+  endpointRef.current = view.indicatorEndpointVolume ?? null;
+  /* Optional guidance only. Off by default, so independent assessment never
+     receives an automatic slow-down that signals the endpoint. */
+  const [slowNear, setSlowNear] = useState(false);
+  const slowNearRef = useRef(false);
+  slowNearRef.current = slowNear;
+  const stallTicks = useRef(0);
+  const dropCount = useRef(0);
+  const deliverRef = useRef<() => void>(() => {});
+  const tickRef = useRef<() => void>(() => {});
+
+  const stopHold = () => {
+    holdingRef.current = false;
+    setHolding(false);
+    if (holdStart.current) clearTimeout(holdStart.current);
+    if (holdLoop.current) clearTimeout(holdLoop.current);
+    holdStart.current = null;
+    holdLoop.current = null;
+  };
+
+  const titrateStep = titrateInteraction;
+  deliverRef.current = () => {
+    if (!titrateStep || !titrateStep.range) return;
+    const max = titrateStep.range.max;
+    if (latestRef.current >= max - 1e-9) {
+      stopHold();
+      return;
+    }
+    const next = quantiseVolume(Math.min(max, latestRef.current + model.dropVolume));
+    latestRef.current = next;
+    /* One physical-drop cue per five 0.01 mL simulated increments (about 0.05 mL). */
+    dropCount.current += 1;
+    if (dropCount.current % 5 === 0) setDropSignal((n) => n + 1);
+    onInteract(titrateStep, next);
+  };
+  tickRef.current = () => {
+    if (!holdingRef.current) return;
+    stallTicks.current += 1;
+    /* If the engine stops accepting delivery (for example after the final
+       reading is recorded), stop instead of advancing the display. */
+    if (stallTicks.current > 12) {
+      stopHold();
+      return;
+    }
+    deliverRef.current();
+  };
+
+  const startHold = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (holdingRef.current) return;
+    holdingRef.current = true;
+    setHolding(true);
+    stallTicks.current = 0;
+    latestRef.current = Math.max(latestRef.current, delivered);
+    deliverRef.current();
+    const schedule = () => {
+      const ep = endpointRef.current;
+      const near =
+        slowNearRef.current && ep !== null && latestRef.current >= ep - 0.5 && latestRef.current <= ep + 0.3;
+      holdLoop.current = setTimeout(() => {
+        tickRef.current();
+        if (holdingRef.current) schedule();
+      }, near ? 170 : 45);
+    };
+    holdStart.current = setTimeout(schedule, 280);
+  };
+
+  /* Keep the ref in step with the simulation when nothing is being held. A
+     reset while holding stops the hold immediately. */
+  const lastDelivered = useRef(delivered);
+  useEffect(() => {
+    if (holdingRef.current && delivered < lastDelivered.current - 1e-9) stopHold();
+    if (!holdingRef.current) latestRef.current = delivered;
+    if (delivered !== lastDelivered.current) stallTicks.current = 0;
+    lastDelivered.current = delivered;
+  }, [delivered]);
+
+  useEffect(() => {
+    const release = () => stopHold();
+    window.addEventListener("blur", release);
+    document.addEventListener("visibilitychange", release);
+    return () => {
+      window.removeEventListener("blur", release);
+      document.removeEventListener("visibilitychange", release);
+      stopHold();
+    };
+  }, []);
 
   /* The one explicit control for the current step, so there is never any
      doubt about how to act. Clicking the apparatus still works too. */
@@ -305,6 +408,21 @@ export default function TitrationLab({
               scale={scale}
               buretteFilled={buretteFilled}
               flow={flow}
+              holding={holding}
+              dropSignal={dropSignal}
+              /* The stopcock is live only once the burette is filled and the flask is
+                 prepared, so delivery never starts with nothing in place. */
+              onStopcockDown={stopcockReady ? (e) => {
+                if (!titrateStep) return;
+                indicateFlow();
+                startHold(e);
+              } : undefined}
+              onStopcockUp={stopHold}
+              onStopcockClick={stopcockReady ? (e) => {
+                /* Keyboard activation (no pointer): exactly one increment. */
+                if (e.detail !== 0 || !titrateStep) return;
+                deliverRef.current();
+              } : undefined}
               targetId={target}
               items={items}
               onSelectObject={handleSelect}
@@ -469,8 +587,8 @@ export default function TitrationLab({
                   color: theme.panel.muted,
                 }}
               >
-                Use the <span style={{ color: theme.accent }}>stopcock control</span> below
-                to run the base into the flask.
+                <span style={{ color: theme.accent }}>Hold the stopcock</span> on the burette
+                to run the titrant into the flask, or tap it once for one 0.01 mL step.
               </p>
             )}
 
@@ -806,6 +924,9 @@ export default function TitrationLab({
                   accentColor: theme.accent,
                 }}
               />
+              <p className="mt-1.5 text-[10px] leading-snug" style={{ color: theme.panel.muted }}>
+                Drops are illustrative. The counter advances in 0.01 mL simulated steps.
+              </p>
               <div className="mt-2 flex items-center justify-between gap-2">
                 <span
                   className="font-mono text-[11px] tabular-nums"
@@ -834,6 +955,20 @@ export default function TitrationLab({
                     }}
                   >
                     +0.01 mL
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={slowNear}
+                    onClick={() => setSlowNear((v) => !v)}
+                    title="Optional guidance: slows delivery as the reading approaches the endpoint. Turn off for independent work."
+                    className="cursor-pointer rounded-full border px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em]"
+                    style={{
+                      borderColor: theme.panel.border,
+                      color: theme.panel.text,
+                      background: slowNear ? `${theme.accent}22` : "transparent",
+                    }}
+                  >
+                    Guide: slow {slowNear ? "on" : "off"}
                   </button>
                   <button
                     type="button"

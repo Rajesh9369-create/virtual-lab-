@@ -20,6 +20,8 @@ export type BenchArtProps = {
   reagentB: string;
   /** Burette scale ticks (mL). Educational scale, not an instrument specification. */
   scaleMax: number;
+  /** Simulation phase: endpoint and overshoot mark the flask outline. */
+  phase?: string;
 };
 
 const TUBE = { x: 213, w: 44, top: 4, bottom: 378 };
@@ -36,7 +38,10 @@ export default function BenchArt({
   reagentA,
   reagentB,
   scaleMax,
+  phase,
 }: BenchArtProps) {
+  const outline =
+    phase === "endpoint" ? "#8fe3b0" : phase === "overshot" ? "#ff9d7a" : "#e6f1f8";
   const remaining = Math.max(0, Math.min(100, buretteFill)) / 100;
   const meniscusY = TUBE.bottom - remaining * (TUBE.bottom - TUBE.top);
   const flaskH = Math.max(0, Math.min(76, flaskFill)) / 76;
@@ -175,8 +180,20 @@ export default function BenchArt({
       {/* titrant stays below the meniscus; the space above is empty */}
       {remaining > 0 && (
         <g>
-          <rect x={TUBE.x + 2} y={meniscusY} width={TUBE.w - 4} height={TUBE.bottom - meniscusY} fill="url(#ba-liquid)" />
-          <rect x={TUBE.x + 2} y={meniscusY} width={TUBE.w - 4} height="2" fill="#f4fbff" opacity="0.9" />
+          <rect
+            x={TUBE.x + 2}
+            width={TUBE.w - 4}
+            fill="url(#ba-liquid)"
+            style={{ y: `${meniscusY}px`, height: `${TUBE.bottom - meniscusY}px`, transition: "y 180ms linear, height 180ms linear" }}
+          />
+          <rect
+            x={TUBE.x + 2}
+            width={TUBE.w - 4}
+            height="2"
+            fill="#f4fbff"
+            opacity="0.9"
+            style={{ y: `${meniscusY}px`, transition: "y 180ms linear" }}
+          />
         </g>
       )}
       {ticks.map((t, i) => (
@@ -233,17 +250,22 @@ export default function BenchArt({
         {flaskH > 0 && (
           <rect
             x="160"
-            y={flaskLiquidTop}
             width="150"
-            height={FLASK.base - flaskLiquidTop}
             fill={flaskColour ?? "#a9d6ee"}
             opacity={flaskColour ? 0.85 : 0.35}
-            style={{ transition: "y 500ms ease, height 500ms ease, fill 500ms ease" }}
+            style={{
+              y: `${flaskLiquidTop}px`,
+              height: `${FLASK.base - flaskLiquidTop}px`,
+              transition: "y 500ms ease, height 500ms ease, fill 500ms ease",
+            }}
           />
+        )}
+        {flaskH > 0 && open && (
+          <ellipse cx="235" cy={flaskLiquidTop} rx="64" ry="2.4" fill="#e6f6ff" opacity="0.75" className="ba-wobble" />
         )}
         <rect x="186" y="560" width="4" height="84" fill="#ffffff" opacity="0.22" />
       </g>
-      <path d={FLASK_PATH} fill="none" stroke="#e6f1f8" strokeOpacity="0.55" strokeWidth="1.2" />
+      <path d={FLASK_PATH} fill="none" stroke={outline} strokeOpacity="0.7" strokeWidth={phase === "endpoint" || phase === "overshot" ? 1.8 : 1.2} />
       <path d="M246,500 L246,540" stroke="#ffffff" strokeOpacity="0.5" strokeWidth="1" fill="none" />
       <path d="M170,642 Q208,548 224,540" stroke="#ffffff" strokeOpacity="0.4" strokeWidth="1" fill="none" />
 
