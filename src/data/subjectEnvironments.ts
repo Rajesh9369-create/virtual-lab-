@@ -57,6 +57,11 @@ export const PHARMACEUTICAL_ANALYSIS_ENVIRONMENT: SubjectEnvironment = {
   subjectIds: [
     "y02-pharmaceutical-analysis-i",
     "y03-pharmaceutical-analysis-ii",
+    /* B.Pharm — explicit course mappings (bpharm.ts). */
+    "bp-bp102t",
+    "bp-bp108p",
+    "bp-bp701t",
+    "bp-bp705p",
   ],
   scene: "analysis",
   palette: {
@@ -74,7 +79,17 @@ export const PHARMACEUTICAL_ANALYSIS_ENVIRONMENT: SubjectEnvironment = {
 export const DEPARTMENT_ENVIRONMENTS: SubjectEnvironment[] = [
   {
     id: "pharmacology",
-    subjectIds: ["y03-pharmacology-i", "y04-pharmacology-ii"],
+    subjectIds: [
+      "y03-pharmacology-i",
+      "y04-pharmacology-ii",
+      /* B.Pharm — explicit course mappings (bpharm.ts). */
+      "bp-bp404t",
+      "bp-bp408p",
+      "bp-bp503t",
+      "bp-bp507p",
+      "bp-bp602t",
+      "bp-bp608p",
+    ],
     scene: "pharmacology",
     tone: "dark",
     palette: {
@@ -89,7 +104,17 @@ export const DEPARTMENT_ENVIRONMENTS: SubjectEnvironment[] = [
   },
   {
     id: "pharmaceutics",
-    subjectIds: ["y01-pharmaceutics", "y03-pharmaceutics-ii"],
+    subjectIds: [
+      "y01-pharmaceutics",
+      "y03-pharmaceutics-ii",
+      /* B.Pharm — explicit course mappings (bpharm.ts). */
+      "bp-bp103t",
+      "bp-bp109p",
+      "bp-bp302t",
+      "bp-bp306p",
+      "bp-bp403t",
+      "bp-bp407p",
+    ],
     scene: "pharmaceutics",
     palette: {
       surface: "#f2f7f4",
@@ -103,7 +128,12 @@ export const DEPARTMENT_ENVIRONMENTS: SubjectEnvironment[] = [
   },
   {
     id: "microbiology",
-    subjectIds: ["y02-pharmaceutical-microbiology"],
+    subjectIds: [
+      "y02-pharmaceutical-microbiology",
+      /* B.Pharm — explicit course mappings (bpharm.ts). */
+      "bp-bp303t",
+      "bp-bp307p",
+    ],
     scene: "microbiology",
     palette: {
       surface: "#f4f6f3",
@@ -117,7 +147,11 @@ export const DEPARTMENT_ENVIRONMENTS: SubjectEnvironment[] = [
   },
   {
     id: "clinical-pharmacy",
-    subjectIds: ["y04-clinical-pharmacy"],
+    subjectIds: [
+      "y04-clinical-pharmacy",
+      /* B.Pharm — Pharmacy Practice (BP703T). */
+      "bp-bp703t",
+    ],
     scene: "clinical",
     palette: {
       surface: "#f5f5f3",
@@ -137,7 +171,15 @@ export const DEPARTMENT_ENVIRONMENTS: SubjectEnvironment[] = [
  */
 export const MEDICINAL_CHEMISTRY_THEME: SubjectEnvironment = {
   id: "medicinal-chemistry",
-  subjectIds: [],
+  /* Activated for verified B.Pharm Medicinal Chemistry courses only. The
+     scene is still unbuilt, so these subjects keep the common page. */
+  subjectIds: [
+    "bp-bp402t",
+    "bp-bp406p",
+    "bp-bp501t",
+    "bp-bp601t",
+    "bp-bp607p",
+  ],
   scene: null,
   palette: {
     surface: "#f4f3f8",
@@ -153,6 +195,7 @@ export const MEDICINAL_CHEMISTRY_THEME: SubjectEnvironment = {
 export const SUBJECT_ENVIRONMENTS: SubjectEnvironment[] = [
   PHARMACEUTICAL_ANALYSIS_ENVIRONMENT,
   ...DEPARTMENT_ENVIRONMENTS,
+  MEDICINAL_CHEMISTRY_THEME,
 ];
 
 /** The environment that applies to a confirmed subject, if any. */
