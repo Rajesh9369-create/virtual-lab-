@@ -595,6 +595,20 @@ export default function TitrationLab({
                 {isRecordStep ? `Record ${recordValue} mL` : primaryInteraction.label} →
               </button>
             )}
+            {view.phase === "overshot" && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (prepBusyRef.current) return;
+                  onRepeat();
+                }}
+                disabled={prepBusy}
+                className="mt-2 min-h-[44px] w-full cursor-pointer rounded-xl border px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 disabled:cursor-not-allowed disabled:opacity-40"
+                style={{ borderColor: theme.accent, color: theme.accent }}
+              >
+                Repeat titration
+              </button>
+            )}
             {primaryInteraction?.hint && !isTitrateStep && (
               <p
                 className="mt-2 text-[10.5px] leading-snug"
@@ -938,7 +952,9 @@ export default function TitrationLab({
                 step={titrateInteraction.range.step}
                 value={delivered}
                 aria-valuetext={`${delivered.toFixed(2)} millilitres delivered`}
+                disabled={prepBusy}
                 onChange={(e) => {
+                  if (prepBusyRef.current) return;
                   indicateFlow();
                   onInteract(titrateInteraction, Number(e.target.value));
                 }}

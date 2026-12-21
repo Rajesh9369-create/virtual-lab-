@@ -975,7 +975,12 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           view={titrationView}
           theme={theme}
           onInteract={runInteraction}
-          onRepeat={() => repeatTitrationActions().forEach(dispatch)}
+          onRepeat={() => {
+            /* A repeat starts a new bench run: the typed calculation evidence from
+               the overshot run must not carry over. */
+            repeatTitrationActions().forEach(dispatch);
+            setCalcValues({});
+          }}
           onRestart={restartExperiment}
           onContinue={() => {
             if (stage === "prepare") {

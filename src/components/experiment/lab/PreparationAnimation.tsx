@@ -145,10 +145,14 @@ export function usePreparationAnimation(
 }
 
 /** Tip positions in the 470 x 740 bench canvas. */
-const PIPETTE_AT: Record<PipettePos, { x: number; y: number }> = {
-  rest: { x: 448, y: 330 },
-  reagent: { x: 378, y: 616 },
-  flask: { x: 235, y: 488 },
+/* The flask target is the right-hand side of the neck opening (x 224-246, y 500),
+   and the pipette is tilted 14 degrees, so its body leans away from the burette
+   tip, which hangs at x 235 above the flask. The delivery is still into the
+   opening; only the tip position and the posture change. */
+const PIPETTE_AT: Record<PipettePos, { x: number; y: number; a: number }> = {
+  rest: { x: 448, y: 330, a: 0 },
+  reagent: { x: 378, y: 616, a: 0 },
+  flask: { x: 240, y: 498, a: 14 },
 };
 const DROPPER_AT: Record<DropperPos, { x: number; y: number }> = {
   rest: { x: 448, y: 330 },
@@ -194,7 +198,7 @@ export function PreparationOverlay({
       <g
         opacity={pipetteVisible ? 1 : 0}
         style={{
-          transform: `translate(${p.x}px, ${p.y}px)`,
+          transform: `translate(${p.x}px, ${p.y}px) rotate(${p.a}deg)`,
           transition: "transform 650ms cubic-bezier(0.4, 0, 0.2, 1), opacity 300ms ease",
         }}
       >
