@@ -24,7 +24,7 @@ const W = Number(process.env.W || 390);
 const H = Number(process.env.H || 844);
 const EXPS = (process.env.EXP || "titration,dilution").split(",");
 const ONLY = (process.env.SCEN || "").split(",").filter(Boolean);
-const STORE_KEY = "pvl.student-progress.v1";
+const STORE_KEY = "pvl.student-progress.v2";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const norm = (s) => String(s).replace(/\s+/g, " ").trim();
 
@@ -74,7 +74,8 @@ async function waitForText(page, re, ms = 15000) {
 const storeOf = (page) =>
   page.evaluate((k) => {
     try {
-      return JSON.parse(localStorage.getItem(k) || "{}");
+      const v2 = JSON.parse(localStorage.getItem(k) || "{}");
+      return (v2.scopes && v2.scopes.pharmd) || {};
     } catch (e) {
       return { __error: String(e) };
     }
@@ -107,7 +108,7 @@ async function openContext(route) {
   await page.setViewport({ width: W, height: H });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto(`${APP}#/${route}`, { waitUntil: "networkidle0", timeout: 60000 }).catch(() => {});
+  await page.goto(`${APP}#/${route}${route.includes("?") ? "&" : "?"}ctx=${process.env.CTX || "pharmd"}`, { waitUntil: "networkidle0", timeout: 60000 }).catch(() => {});
   await wait(700);
   return { ctx, page, errors };
 }
