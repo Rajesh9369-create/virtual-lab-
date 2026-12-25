@@ -134,8 +134,8 @@ function LegacyProgressView() {
       </h1>
       <ScopeSwitch current="legacy" />
       <p className="mt-8 max-w-2xl text-sm leading-relaxed text-smoke">
-        These {total} event{total === 1 ? "" : "s"} were saved before progress was
-        recorded per programme, so their programme is unknown. They are not counted
+        {total === 1 ? "This 1 event was" : `These ${total} events were`} saved before
+        progress was recorded per programme, so {total === 1 ? "its" : "their"} programme is unknown. They are not counted
         toward any programme's coverage, mastery or percentages, and they are kept
         unchanged.
       </p>
