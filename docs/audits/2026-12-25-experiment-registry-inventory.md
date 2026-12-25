@@ -1,45 +1,49 @@
 # Experiment registry inventory — 2026-12-25
 
-Dated snapshot generated from `src/data/experiments.ts` and `src/data/presentation.ts` on branch `arena/37bc2660-virtual-lab` (Prompt 20, Part A). Regenerate from those files rather than editing counts by hand. Confidence: high for counts (derived from code); not a completeness claim.
+Source: `/tmp/audit/inventory-p20.json`, generated from `src/data/experiments.ts`, `src/data/clinicalActivities.ts` and `src/data/presentation.ts` on branch `arena/37bc2660-virtual-lab` (Prompt 20, Part A). Confidence: high for counts (script output); the table reflects code as of this commit.
 
-## Reconciliation
+## Registry records (one row per record)
 
-| Measure | Count | Derivation |
-|---|---|---|
-| Registry records (one row each) | 13 | `EXPERIMENTS` |
-| Listed (public, shown in Lab, Subject and progress) | 11 | visibility `listed` |
-| Duplicate (unlisted, routable via visible link) | 1 | visibility `duplicate` |
-| Development-only (hidden from student surfaces) | 1 | visibility `development` |
-| Check: listed + duplicate + development | 13 | equals registry records |
-| Routable by slug | 12 | listed + duplicate |
-| Lab public library entries | 14 | 11 available + 3 planned |
-| Lab library: available now | 11 | matches listed records |
-| Lab library: planned (never counted as available) | 3 | planned-only declarations |
-| Clinical page records | 3 | medication review, counselling, drug information |
-| Hospital page records | 3 | inventory, dispensing, medication error |
+| # | ID | Slug | Title | Kind | Availability | Visibility | Reason hidden |
+|---|----|------|-------|------|--------------|------------|---------------|
+| 1 | exp-acid-base-titration | acid-base-titration | Acid–Base Titration | interactive-practical | AVAILABLE | listed | — |
+| 2 | exp-one-compartment-pk | one-compartment-pharmacokinetics | One-Compartment Pharmacokinetics | educational-simulation | AVAILABLE | listed | — |
+| 3 | exp-solution-preparation-dilution | solution-preparation-by-dilution | Preparing a Solution by Dilution | interactive-practical | AVAILABLE | listed | — |
+| 4 | exp-framework-preview | framework-preview | Experiment Framework | technology-demonstration | IN_DEVELOPMENT | development | Internal development demonstration; development builds only |
+| 5 | sim-dose-response | dose-response | Dose–Response Relationship | educational-simulation | AVAILABLE | listed | — |
+| 6 | sim-pk-dynamics | pharmacokinetics-over-time | Pharmacokinetics Over Time | educational-simulation | AVAILABLE | listed | — |
+| 7 | sim-clinical-medication-review | clinical-medication-review | Medication Review | clinical-learning-activity | AVAILABLE | listed | — (canonical) |
+| 8 | act-medication-review | medication-review-activity | Medication Review | clinical-learning-activity | AVAILABLE | duplicate | Duplicate of canonical record `clinical-medication-review`; unlisted, routable via visible link |
+| 9 | act-counselling | patient-counselling | Patient Counselling | clinical-learning-activity | AVAILABLE | listed | — |
+| 10 | act-drug-information | drug-information-request | Drug Information Request | clinical-learning-activity | AVAILABLE | listed | — |
+| 11 | act-inventory | pharmacy-inventory-review | Inventory Review | clinical-learning-activity | AVAILABLE | listed | — |
+| 12 | act-dispensing | dispensing-workflow | Dispensing Workflow | clinical-learning-activity | AVAILABLE | listed | — |
+| 13 | act-medication-error | medication-error-recognition | Medication Error Recognition | clinical-learning-activity | AVAILABLE | listed | — |
 
-The Lab page computes its counts from `PUBLIC_LIBRARY`; this inventory uses the same source.
+## Count reconciliation
 
-## Registry table (one row per record)
+| Measure | Count | Check |
+|---------|-------|-------|
+| Registry records | 13 | 13 unique IDs |
+| Listed (public) | 11 | 13 − 1 duplicate − 1 development |
+| Duplicate (routable, unlisted) | 1 | row 8 |
+| Development-only | 1 | row 4 |
+| Public library entries | 14 | 11 available + 3 planned |
+| Public available | 11 | matches Lab "11 AVAILABLE NOW" |
+| Public planned | 3 | matches Lab "03 PLANNED" |
+| Library entries without a record | 3 | planned-only |
 
-| ID | Slug | Title | Kind | Availability | Visibility | Reason hidden / note |
-|---|---|---|---|---|---|---|
-| `exp-acid-base-titration` | `acid-base-titration` | Acid–Base Titration | interactive-practical | AVAILABLE | listed | — |
-| `exp-one-compartment-pk` | `one-compartment-pharmacokinetics` | One-Compartment Pharmacokinetics | educational-simulation | AVAILABLE | listed | — |
-| `exp-solution-preparation-dilution` | `solution-preparation-by-dilution` | Preparing a Solution by Dilution | interactive-practical | AVAILABLE | listed | — |
-| `exp-framework-preview` | `framework-preview` | Experiment Framework | technology-demonstration | IN_DEVELOPMENT | development | Internal development demonstration; development builds only |
-| `sim-dose-response` | `dose-response` | Dose–Response Relationship | educational-simulation | AVAILABLE | listed | — |
-| `sim-pk-dynamics` | `pharmacokinetics-over-time` | Pharmacokinetics Over Time | educational-simulation | AVAILABLE | listed | — |
-| `sim-clinical-medication-review` | `clinical-medication-review` | Medication Review | clinical-learning-activity | AVAILABLE | listed | — |
-| `act-medication-review` | `medication-review-activity` | Medication Review | clinical-learning-activity | AVAILABLE | duplicate | Duplicate of canonical record clinical-medication-review; unlisted, routable via visible link |
-| `act-counselling` | `patient-counselling` | Patient Counselling | clinical-learning-activity | AVAILABLE | listed | — |
-| `act-drug-information` | `drug-information-request` | Drug Information Request | clinical-learning-activity | AVAILABLE | listed | — |
-| `act-inventory` | `pharmacy-inventory-review` | Inventory Review | clinical-learning-activity | AVAILABLE | listed | — |
-| `act-dispensing` | `dispensing-workflow` | Dispensing Workflow | clinical-learning-activity | AVAILABLE | listed | — |
-| `act-medication-error` | `medication-error-recognition` | Medication Error Recognition | clinical-learning-activity | AVAILABLE | listed | — |
+Lab's counts come from `PUBLIC_LIBRARY` (`src/data/experiments.ts`) through `LabPreview` and `Lab.tsx`. Both match the table above.
 
-## Notes
+## Other inventory data
 
-- The three planned-only library entries have no registry record; they appear in the Lab as planned and are not counted as available.
-- B.Pharm course rows (75, from the 2016-17 scheme table) have zero linked experiments. Pharm.D has 31 subjects in six year groups; Year 6 is the internship year and has no subjects.
-- `exp-framework-preview` is internal and returns "Experiment not found" on student routes.
+- Clinical records: 3 listed (`sim-clinical-medication-review`, `act-counselling`, `act-drug-information`).
+- Hospital records: 3 listed (`act-inventory`, `act-dispensing`, `act-medication-error`).
+- Pharm.D subjects: 31 across 6 year groups.
+- B.Pharm course rows: 75, with zero linked experiments (curriculum rows are sourced from PCI documents; see the B.Pharm data notes).
+
+## Changes in Part A
+
+- Medication review: the duplicate record keeps its ID and progress. The shared page shows a visible link to `medication-review-activity`, and that page links back. No clinical content was added.
+- Lab programme switch: shared Lab passes no programme (`current={null}`), so neither programme is pressed.
+- Tests: `tests/content/registry-integrity.test.ts` (14/14).
