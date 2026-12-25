@@ -87,8 +87,9 @@ export default function Domains() {
               Status
             </span>
             <span>
-              All nine domains are planned — interactive experiences are in
-              development across every one, none are live yet.
+              Working bench practicals and simulations are available in some
+              domains today. Interactive experiences are being added domain by
+              domain as their sources are verified.
             </span>
           </p>
         </Reveal>

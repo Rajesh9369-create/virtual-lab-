@@ -39,7 +39,10 @@ export default function Footer() {
               </span>
             </a>
             <p className="mt-5 max-w-xs text-sm leading-relaxed text-smoke">
-              Interactive learning environment for Pharm.D education.
+              Interactive learning environment for B.Pharm and Pharm.D education.
+            </p>
+            <p className="mt-3 max-w-xs font-mono text-[10px] uppercase tracking-[0.2em] text-smoke/80">
+              Experience Science. Perform Virtually. Learn Practically.
             </p>
           </div>
 

@@ -1051,7 +1051,7 @@ function asExperiment(
 
 export const MEDICATION_REVIEW_EXPERIMENT = asExperiment(
   MEDICATION_REVIEW,
-  "clinical-medication-review",
+  "medication-review-activity",
   "Medication Review",
   "Clinical Pharmacy",
   "y04-clinical-pharmacy",

@@ -1,8 +1,8 @@
-import { LIBRARY, experimentPath } from "../data/experiments";
+import { PUBLIC_LIBRARY, experimentPath } from "../data/experiments";
 import { CLINICAL_ACTIVITIES } from "../data/clinicalActivities";
 import Reveal from "../components/Reveal";
 
-const ENTRIES = LIBRARY.filter((e) =>
+const ENTRIES = PUBLIC_LIBRARY.filter((e) =>
   CLINICAL_ACTIVITIES.some((a) => a.id === e.experiment?.id)
 );
 

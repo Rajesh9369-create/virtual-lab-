@@ -14,9 +14,9 @@ export default function Journey() {
         <SectionHeader
           id="journey-heading"
           index="04"
-          eyebrow="The Pharm.D Journey"
-          title="Six years, one continuous lab."
-          copy="From foundational science to advanced clinical practice — the complete Pharm.D programme will unfold as a single interactive journey."
+          eyebrow="Programme Journeys"
+          title="Years of study, one continuous lab."
+          copy="B.Pharm and Pharm.D students each move through their own curriculum structure. Subjects are mapped year by year, and practicals are added as their sources are verified."
         />
 
         <Reveal className="mt-16">

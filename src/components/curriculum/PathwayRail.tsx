@@ -7,7 +7,7 @@ const STAGES = [
   { label: "Subject", state: "Selected" },
   { label: "Topics", state: "Being mapped" },
   { label: "Practicals", state: "Being digitized" },
-  { label: "Learning modules", state: "In development" },
+  { label: "Module types", state: "In development" },
   { label: "Experiments", state: "Planned" },
 ];
 

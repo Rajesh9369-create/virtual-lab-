@@ -1,9 +1,12 @@
 import ExperimentShell from "../components/experiment/ExperimentShell";
-import { findExperiment } from "../data/experiments";
+import { findDevelopmentExperiment, findExperiment } from "../data/experiments";
 
 /** /lab/experiment/[experimentId] — rendered entirely by the reusable engine. */
 export default function Experiment({ slug }: { slug: string }) {
-  const experiment = findExperiment(slug);
+  /* Internal demonstrations are reachable only in development builds. */
+  const experiment =
+    findExperiment(slug) ??
+    (import.meta.env.DEV ? findDevelopmentExperiment(slug) : undefined);
 
   if (!experiment) {
     return (

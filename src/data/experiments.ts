@@ -12,6 +12,7 @@
  * pharmacopoeial status is asserted.
  */
 import type { DevelopmentStatus, SourceMeta } from "./curriculum";
+import { isDevelopmentOnly, isPubliclyListed } from "./presentation";
 import type { ExperimentType } from "../engine/types";
 import type { VisualAsset } from "./visuals";
 import { DOMAIN_VISUALS } from "./visuals";
@@ -852,36 +853,6 @@ const PLANNED: PlannedEntry[] = [
     note: "Specimen content pending verification — no monograph is reproduced.",
   },
   {
-    slug: "dose-response-relationship",
-    title: "Dose–Response Relationship",
-    domain: "Pharmacology",
-    type: "BIOLOGICAL_RESPONSE",
-    shortDescription: "Explore how response changes with dose and receptor occupancy.",
-    interactionLabel: "Response curves",
-    status: "PLANNED",
-    note: "Model parameters pending verification.",
-  },
-  {
-    slug: "clinical-case-medication-review",
-    title: "Medication Review — Clinical Case",
-    domain: "Clinical Pharmacy",
-    type: "CLINICAL_CASE",
-    shortDescription: "Work through a patient case and review the medication list.",
-    interactionLabel: "Case reasoning",
-    status: "PLANNED",
-    note: "Case content pending verification. No patient data is invented.",
-  },
-  {
-    slug: "hospital-pharmacy-dispensing-workflow",
-    title: "Dispensing Workflow",
-    domain: "Hospital Pharmacy",
-    type: "HOSPITAL_WORKFLOW",
-    shortDescription: "Follow a prescription through receipt, check and dispensing.",
-    interactionLabel: "Workflow",
-    status: "PLANNED",
-    note: "Workflow steps pending verification.",
-  },
-  {
     slug: "study-design-and-data-interpretation",
     title: "Study Design & Data Interpretation",
     domain: "Clinical Research",
@@ -1064,8 +1035,18 @@ export const LIBRARY_DOMAINS: string[] = [
   ...new Set(LIBRARY.map((e) => e.domain)),
 ];
 
+/** Entries a student can see: listed records only (no internal demos, no duplicates). */
+export const PUBLIC_LIBRARY: LibraryEntry[] = LIBRARY.filter((e) =>
+  e.experiment ? isPubliclyListed(e.experiment.id) : true
+);
+
+/** Domains of the public library only, so the filter never offers an empty domain. */
+export const PUBLIC_LIBRARY_DOMAINS: string[] = [
+  ...new Set(PUBLIC_LIBRARY.map((e) => e.domain)),
+];
+
 export function findLibraryEntry(slug: string): LibraryEntry | undefined {
-  return LIBRARY.find((e) => e.slug === slug);
+  return PUBLIC_LIBRARY.find((e) => e.slug === slug);
 }
 
 /** Bench experiments and advanced simulations, all rendered by one engine. */
@@ -1085,8 +1066,21 @@ export const EXPERIMENTS: Experiment[] = [
   MEDICATION_ERROR_EXPERIMENT,
 ];
 
+/** Public lookup: internal demonstrations and duplicate records are not routable. */
+export const PUBLIC_EXPERIMENTS: Experiment[] = EXPERIMENTS.filter((e) =>
+  isPubliclyListed(e.id)
+);
+
 export function findExperiment(slug: string): Experiment | undefined {
-  return EXPERIMENTS.find((e) => e.slug === slug);
+  return PUBLIC_EXPERIMENTS.find((e) => e.slug === slug);
+}
+
+/**
+ * Development-only lookup for internal demonstrations. Callers must check the
+ * build flag first; this function does not decide visibility by itself.
+ */
+export function findDevelopmentExperiment(slug: string): Experiment | undefined {
+  return EXPERIMENTS.find((e) => e.slug === slug && isDevelopmentOnly(e.id));
 }
 
 export function experimentPath(experiment: Experiment): string {

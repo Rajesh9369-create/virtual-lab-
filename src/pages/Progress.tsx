@@ -16,7 +16,7 @@ import {
   EXPERIMENT_STATUS_LABEL,
 } from "../progress/types";
 import { MASTERY_COLOUR } from "../engine/viva";
-import { LIBRARY } from "../data/experiments";
+import { PUBLIC_LIBRARY as LIBRARY } from "../data/experiments";
 import { DOMAIN_VISUALS } from "../data/visuals";
 
 /* ------------------------------------------------------------- Primitives */

@@ -10,7 +10,7 @@ export default function LearningModuleList({
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h4 className="font-mono text-[9.5px] uppercase tracking-[0.26em] text-smoke">
-          Learning modules
+          Module types · in development
         </h4>
         <span className="font-mono text-[9.5px] tracking-[0.2em] text-smoke/70">
           {String(modules.length).padStart(2, "0")} TYPES

@@ -6,7 +6,7 @@ import {
   type CurriculumYear,
   type Subject,
 } from "../data/curriculum";
-import { EXPERIMENTS, experimentPath } from "../data/experiments";
+import { PUBLIC_EXPERIMENTS as EXPERIMENTS, experimentPath } from "../data/experiments";
 import { visualForSubject } from "../data/visuals";
 import { recordEvent } from "../progress/store";
 import SubjectNav from "../components/subject/SubjectNav";
@@ -398,7 +398,7 @@ export default function Subject({
                   id="modules-heading"
                   className="text-sm font-medium text-ink"
                 >
-                  Learning modules
+                  Module types · in development
                 </h2>
                 <span
                   className="font-mono text-[10px] tracking-[0.26em] text-smoke/70"

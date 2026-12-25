@@ -65,14 +65,14 @@ export default function FinalCTA() {
                 id="final-cta-heading"
                 className="mx-auto mt-8 max-w-3xl text-3xl font-semibold leading-[1.1] tracking-[-0.03em] text-bone [text-wrap:balance] sm:text-5xl"
               >
-                Your Pharm.D laboratory is being rebuilt for the digital age
+                Your pharmacy laboratory is being rebuilt for the digital age
                 <span className="text-ember">.</span>
               </h2>
 
               <p className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-bone/60">
                 Pharma Virtual Lab is being developed progressively — year by
-                year, practical by practical — across the complete Pharm.D
-                learning journey.
+                year, practical by practical — for both B.Pharm and Pharm.D
+                learners.
               </p>
 
               <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">

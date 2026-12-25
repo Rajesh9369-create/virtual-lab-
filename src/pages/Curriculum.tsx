@@ -63,7 +63,7 @@ export default function Curriculum() {
           </h1>
           <ProgrammeSwitch current="pharmd" />
           <p className="mt-7 max-w-xl text-lg leading-relaxed text-smoke">
-            The complete Pharm.D programme — organised into an interactive
+            The Pharm.D programme — organised into an interactive
             digital environment where six years of subjects, practicals and
             clinical learning are mapped source by source, with verification
             status shown throughout.

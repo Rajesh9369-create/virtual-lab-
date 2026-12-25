@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { presentationOf } from "../../data/presentation";
 import type { Experiment, ExperimentStageId, Interaction } from "../../engine/types";
 import { EXPERIMENT_STAGES } from "../../engine/types";
 import {
@@ -246,6 +247,12 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
   const [vivaResult, setVivaResult] = useState<VivaScore | null>(null);
 
   const vivaBank = vivaBankFor(experiment.id);
+
+  const labels = presentationOf(
+    experiment.id,
+    experiment.status,
+    experiment.source.status
+  );
 
   const titration =
     experiment.simulation.kind === "titration"
@@ -836,13 +843,11 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
                 <span className="relative h-1.5 w-1.5 rounded-full bg-ember" />
               </span>
               <span className="font-mono text-[9.5px] font-medium uppercase tracking-[0.2em] text-bone">
-                {titration ? "Interactive experiment" : "Engine demonstration"}
+                {labels.kind}
               </span>
             </span>
             <span className="rounded-full border border-clay bg-white/60 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.18em] text-smoke">
-              {titration
-                ? "Scientific procedure verification required"
-                : "Not a scientific experiment"}
+              {labels.verification}
             </span>
             <EvidencePanel
               references={evidence}

@@ -5,7 +5,7 @@
  * functions: nothing here reads or writes storage. The rules themselves live
  * in progress/assessment.ts.
  */
-import { EXPERIMENTS, LIBRARY } from "../data/experiments";
+import { EXPERIMENTS, PUBLIC_EXPERIMENTS, PUBLIC_LIBRARY } from "../data/experiments";
 import { CURRICULUM } from "../data/curriculum";
 import type {
   ExperimentProgressStatus,
@@ -125,7 +125,7 @@ export function subjectProgress(progress: StudentProgress): SubjectProgressView[
 
   for (const year of CURRICULUM.years) {
     for (const subject of year.subjects) {
-      const experimentIds = EXPERIMENTS.filter((e) => e.subjectId === subject.id).map(
+      const experimentIds = PUBLIC_EXPERIMENTS.filter((e) => e.subjectId === subject.id).map(
         (e) => e.id
       );
 
@@ -196,7 +196,7 @@ export interface ProgressSummary {
 }
 
 export function summarise(progress: StudentProgress): ProgressSummary {
-  const availableIds = LIBRARY.filter((e) => e.status === "AVAILABLE").map(
+  const availableIds = PUBLIC_LIBRARY.filter((e) => e.status === "AVAILABLE").map(
     (e) => e.experiment!.id
   );
   const statuses = availableIds.map((id) => experimentStatus(progress, id));
@@ -259,7 +259,7 @@ export interface ContinueTarget {
 
 /** The single most relevant unfinished activity. Never invented. */
 export function continueTarget(progress: StudentProgress): ContinueTarget | null {
-  const available = LIBRARY.filter((e) => e.status === "AVAILABLE");
+  const available = PUBLIC_LIBRARY.filter((e) => e.status === "AVAILABLE");
   const statusOf = (id: string) => experimentStatus(progress, id);
 
   /* 1. An experiment whose procedure is still in progress. */

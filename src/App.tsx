@@ -18,10 +18,10 @@ import NotFound from "./pages/NotFound";
 import { useRoute } from "./router";
 import { closeEvidenceDrawers } from "./components/evidence/EvidencePanel";
 import { resolveSubject } from "./data/curriculum";
-import { findExperiment } from "./data/experiments";
+import { findDevelopmentExperiment, findExperiment } from "./data/experiments";
 
 const TITLES: Record<string, string> = {
-  "/": "Pharma Virtual Lab — Interactive Pharm.D Learning",
+  "/": "Pharma Virtual Lab — Interactive B.Pharm and Pharm.D Learning",
   "/curriculum": "Curriculum — Pharma Virtual Lab",
   "/bpharm": "B.Pharm Curriculum — Pharma Virtual Lab",
   "/lab": "The Virtual Lab — Pharma Virtual Lab",
@@ -55,7 +55,9 @@ export default function App() {
     if (subjectMatch) {
       title = `${subjectMatch.subject.name} — ${subjectMatch.year.label} — Pharma Virtual Lab`;
     } else if (experimentSlug) {
-      const experiment = findExperiment(experimentSlug);
+      const experiment =
+        findExperiment(experimentSlug) ??
+        (import.meta.env.DEV ? findDevelopmentExperiment(experimentSlug) : undefined);
       title = experiment
         ? `${experiment.title} — Pharma Virtual Lab`
         : "Experiment — Pharma Virtual Lab";
