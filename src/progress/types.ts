@@ -14,6 +14,7 @@
  *  - Records saved before corrected scoring are kept but marked legacy and
  *    unverified; they never count toward mastery or completion.
  */
+import type { ProgressScope } from "./scope";
 import type {
   ConceptOutcomeStatus,
   MasteryOutcome,
@@ -71,6 +72,8 @@ export type LearningEventType =
 export interface LearningEvent {
   id: string;
   type: LearningEventType;
+  /** Launch context the event was recorded under. Absent on migrated legacy events. */
+  context?: ProgressScope;
   timestamp: number;
   subjectId?: string;
   topicId?: string;
@@ -99,6 +102,8 @@ export interface MasteryRecord {
 
 export interface VivaRunRecord {
   kind: "run";
+  /** Launch context of the attempt. Absent on migrated legacy runs. */
+  context?: ProgressScope;
   experimentId: string;
   /** Unique per viva run, so a duplicate save of the same run is ignored. */
   runId: string;

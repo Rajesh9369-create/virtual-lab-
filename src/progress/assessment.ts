@@ -17,6 +17,7 @@
  *     counted as verified mastery or completion.
  */
 import type { ConceptOutcomeStatus, VivaScore } from "../engine/viva";
+import type { ProgressScope } from "./scope";
 import { masteryFor, NOT_YET_EVALUATED } from "../engine/viva";
 import { isPracticalExperiment, practicalEvidenceAllows } from "./practical";
 import {
@@ -43,6 +44,8 @@ export interface VivaRunInput {
   practicalCredit?: boolean;
   /** Per-concept breakdown is taken from score.concepts. */
   now: number;
+  /** Launch context of the attempt (programme scope). */
+  context?: ProgressScope;
 }
 
 /** Store the practical evidence for the current attempt. Replaces any earlier
@@ -135,6 +138,7 @@ function applyIncompleteRun(progress: StudentProgress, input: VivaRunInput): Stu
           id: `${now}-viva-start-${experimentId}`,
           type: "vivaAttempted" as const,
           timestamp: now,
+          context: input.context,
           experimentId,
           label: `Viva started — ${score.answered} of ${score.assigned} answered`,
         },
@@ -157,6 +161,7 @@ function applyCompletedRun(progress: StudentProgress, input: VivaRunInput): Stud
 
   const run: VivaRunRecord = {
     kind: "run",
+    context: input.context,
     experimentId,
     runId,
     timestamp: now,
@@ -222,7 +227,8 @@ function applyCompletedRun(progress: StudentProgress, input: VivaRunInput): Stud
 export function applyProcedureCompleted(
   progress: StudentProgress,
   experimentId: string,
-  now: number
+  now: number,
+  context?: ProgressScope
 ): StudentProgress {
   if (progress.procedureCompleted[experimentId] !== undefined) return progress;
   return {
@@ -233,6 +239,7 @@ export function applyProcedureCompleted(
         id: `${now}-procedure-${experimentId}`,
         type: "procedureCompleted" as const,
         timestamp: now,
+        context,
         experimentId,
         label: "Procedure completed",
       },

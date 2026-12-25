@@ -16,6 +16,14 @@ import SignIn from "./pages/SignIn";
 import { AuthProvider } from "./auth/AuthContext";
 import NotFound from "./pages/NotFound";
 import { useRoute } from "./router";
+import {
+  ProgressScopeContext,
+  isProgressScope,
+  scopeFromHash,
+  type ProgressScope,
+  type ProgressScopeKey,
+} from "./progress/scope";
+import { readProgrammePreference } from "./data/programmes";
 import { closeEvidenceDrawers } from "./components/evidence/EvidencePanel";
 import { resolveSubject } from "./data/curriculum";
 import { findDevelopmentExperiment, findExperiment } from "./data/experiments";
@@ -36,7 +44,15 @@ const TITLES: Record<string, string> = {
 const EXPERIMENT_PREFIX = "/lab/experiment/";
 
 export default function App() {
-  const { path } = useRoute();
+  const { path, hash } = useRoute();
+  /* Launch context from `?ctx=`. Missing or unknown context is general practice. */
+  const launchContext = scopeFromHash(hash);
+  const experimentScope: ProgressScope =
+    launchContext && isProgressScope(launchContext) ? launchContext : "general-lab";
+  /* Progress view: the launch context if given, else the student's own programme
+     preference, else general practice. Each view shows only one scope. */
+  const progressScope: ProgressScopeKey =
+    launchContext ?? readProgrammePreference() ?? "general-lab";
   const firstRender = useRef(true);
 
   const subjectMatch = path.startsWith("/curriculum/")
@@ -79,12 +95,21 @@ export default function App() {
     closeEvidenceDrawers();
   }, [path]);
 
+  /* The launch context of each page. Progress writes below this provider use it. */
+  const pageScope: ProgressScope = path.startsWith("/bpharm")
+    ? "bpharm"
+    : subjectMatch || path.startsWith("/curriculum")
+      ? "pharmd"
+      : experimentSlug
+        ? experimentScope
+        : "general-lab";
+
   const page = path.startsWith("/bpharm") ? (
     <BPharm path={path} />
   ) : subjectMatch ? (
     <Subject year={subjectMatch.year} subject={subjectMatch.subject} />
   ) : experimentSlug ? (
-    <Experiment slug={experimentSlug} />
+    <Experiment slug={experimentSlug} scope={experimentScope} />
   ) : path === "/" ? (
     <Home />
   ) : path.startsWith("/curriculum") ? (
@@ -92,7 +117,7 @@ export default function App() {
   ) : path.startsWith("/lab") ? (
     <Lab />
   ) : path === "/progress" ? (
-    <Progress />
+    <Progress scope={progressScope} />
   ) : path === "/clinical" ? (
     <Clinical />
   ) : path === "/hospital" ? (
@@ -109,6 +134,7 @@ export default function App() {
 
   return (
     <AuthProvider>
+    <ProgressScopeContext.Provider value={pageScope}>
     <div id="top" className="min-h-screen bg-bone font-sans text-ink">
       <a
         href="#main"
@@ -122,6 +148,7 @@ export default function App() {
       </main>
       <Footer />
     </div>
+    </ProgressScopeContext.Provider>
     </AuthProvider>
   );
 }

@@ -10,6 +10,7 @@ import {
 } from "../data/experiments";
 import { EXPERIMENT_TYPE_LABEL } from "../engine/types";
 import { presentationOf } from "../data/presentation";
+import { withScope } from "../progress/scope";
 
 const STATUS_STYLE: Record<string, { label: string; colour: string }> = {
   AVAILABLE: { label: "Available", colour: "#17B47C" },
@@ -45,7 +46,7 @@ function ExperimentCard({ entry, index }: { entry: LibraryEntry; index: number }
   const labels = entry.experiment
     ? presentationOf(entry.experiment.id, entry.status, entry.experiment.source.status)
     : null;
-  const href = isAvailable ? `#${experimentPath(entry.experiment!)}` : undefined;
+  const href = isAvailable ? `#${withScope(experimentPath(entry.experiment!), "general-lab")}` : undefined;
 
   const Wrapper = isAvailable ? "a" : "div";
 

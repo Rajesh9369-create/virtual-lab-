@@ -1,6 +1,7 @@
 import { PUBLIC_LIBRARY, experimentPath } from "../data/experiments";
 import { FORMULAARY_PLACEHOLDER, HOSPITAL_ACTIVITIES } from "../data/clinicalActivities";
 import Reveal from "../components/Reveal";
+import { withScope } from "../progress/scope";
 
 const ENTRIES = PUBLIC_LIBRARY.filter((e) =>
   HOSPITAL_ACTIVITIES.some((a) => a.id === e.experiment?.id)
@@ -66,7 +67,7 @@ export default function Hospital() {
               const activity = HOSPITAL_ACTIVITIES.find((a) => a.id === entry.experiment!.id)!;
               return (
                 <Reveal key={entry.slug} delay={(i % 3) * 80}>
-                  <a href={`#${experimentPath(entry.experiment!)}`}
+                  <a href={`#${withScope(experimentPath(entry.experiment!), "general-lab")}`}
                     className="group flex h-full flex-col overflow-hidden rounded-[24px] border border-clay bg-bone transition-all duration-300 hover:-translate-y-1 hover:border-ink/25 hover:shadow-[0_30px_60px_-40px_rgba(29,27,26,0.5)]">
                     <span className="relative block aspect-[16/10] overflow-hidden">
                       <img src={entry.visual.src} alt={entry.visual.alt} loading="lazy"

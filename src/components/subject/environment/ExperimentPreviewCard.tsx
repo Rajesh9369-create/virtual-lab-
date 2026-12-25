@@ -4,6 +4,8 @@
  */
 import type { Experiment } from "../../../engine/types";
 import { experimentPath } from "../../../data/experiments";
+import { ProgressScopeContext, withScope } from "../../../progress/scope";
+import { useContext } from "react";
 import { presentationFor } from "../../../data/subjectEnvironments";
 import { Burette, ConicalFlask, Shadow, VolumetricFlask } from "./apparatus";
 import LabEntryLink from "./LabEntry";
@@ -115,6 +117,7 @@ export default function ExperimentPreviewCard({
   surface: string;
   scientific: string;
 }) {
+  const scope = useContext(ProgressScopeContext) ?? "general-lab";
   const tag = tagFor(experiment);
   const category = experiment.category === "SIMULATION" ? "Simulation" : "Practical";
   const linkable = tag.tone !== "planned";
@@ -152,7 +155,7 @@ export default function ExperimentPreviewCard({
   }
   return (
     <LabEntryLink
-      href={experimentPath(experiment)}
+      href={withScope(experimentPath(experiment), scope)}
       label={experiment.title}
       className={`${shell} hover:-translate-y-1 hover:border-ink/25 hover:shadow-[0_24px_40px_-28px_rgba(29,27,26,0.45)]`}
     >

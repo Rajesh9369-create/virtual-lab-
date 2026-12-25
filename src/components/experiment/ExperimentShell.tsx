@@ -59,6 +59,7 @@ import {
   useProgress,
 } from "../../progress/store";
 import { isPracticalExperiment } from "../../progress/practical";
+import { scopedHref, type ProgressScope } from "../../progress/scope";
 import EvidencePanel from "../evidence/EvidencePanel";
 import { referencesForExperiment } from "../../data/references";
 import type { VivaScore } from "../../engine/viva";
@@ -230,7 +231,14 @@ function StageRail({
 
 /* ----------------------------------------------------------------- Shell */
 
-export default function ExperimentShell({ experiment }: { experiment: Experiment }) {
+export default function ExperimentShell({
+  experiment,
+  scope,
+}: {
+  experiment: Experiment;
+  /** Launch context: the programme (or general practice) this attempt belongs to. */
+  scope: ProgressScope;
+}) {
   bindReset(experiment);
 
   const [state, dispatch] = useReducer(
@@ -319,9 +327,10 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
 
   /* Every stage reached becomes part of the student's learning record. */
   useEffect(() => {
-    recordStage(experiment.id, stage);
+    recordStage(scope, experiment.id, stage);
     if (stage === "prepare" || stage === "perform") {
       recordEvent({
+            scope,
         type: "experimentStarted",
         experimentId: experiment.id,
         subjectId: experiment.subjectId,
@@ -330,7 +339,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
     }
     /* Reaching Result is navigation only. Completion is decided from recorded
        procedure and assessment evidence (see progress/assessment.ts). */
-  }, [stage, experiment.id, experiment.subjectId, experiment.title]);
+  }, [scope, stage, experiment.id, experiment.subjectId, experiment.title]);
 
   /* Procedure completion: every required step's interactions done. Recorded
      once; the Result screen never counts as completion. */
@@ -345,8 +354,8 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
     [experiment.steps, state.completedActions, clinicalActivity, clinicalCase]
   );
   useEffect(() => {
-    if (procedureDone) recordProcedureCompleted(experiment.id);
-  }, [procedureDone, experiment.id]);
+    if (procedureDone) recordProcedureCompleted(scope, experiment.id);
+  }, [procedureDone, experiment.id, scope]);
 
   /* Practical evidence mirrors the attempt on screen. It is re-derived from the live
      state on every change, so it always describes the current attempt, and is credited
@@ -354,7 +363,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
      validated. Automatic working and visiting Result never count. */
   /* Shown on the viva summary: a practical run is not counted until the attempt's
      measurement and typed calculation are both validated. */
-  const progressNow = useProgress();
+  const progressNow = useProgress(scope);
   const practicalNotCredited =
     isPracticalExperiment(experiment.id) &&
     progressNow.practicalEvidence[experiment.id]?.creditable !== true;
@@ -363,6 +372,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
     if (!titration && !dilution) return;
     if (titration) {
       recordPracticalEvidence(
+        scope,
         titrationEvidence({
           experimentId: experiment.id,
           now: Date.now(),
@@ -381,7 +391,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
   const restartExperiment = useCallback(() => {
     /* Restart clears this attempt's practical evidence and incomplete viva, but
        keeps completed history and mastery. */
-    clearAttempt(experiment.id);
+    clearAttempt(scope, experiment.id);
     dispatch({ type: "RESET" });
     setCalcValues({});
     setVivaResult(null);
@@ -504,6 +514,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
   useEffect(() => {
     if (!dilution || !dilutionAssessment) return;
     recordPracticalEvidence(
+        scope,
       dilutionEvidence(experiment.id, Date.now(), procedureDone, dilutionAssessment)
     );
   }, [dilution, dilutionAssessment, experiment.id, procedureDone]);
@@ -851,7 +862,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             </span>
             {labels.related && (
               <a
-                href={`#/lab/experiment/${labels.related.slug}`}
+                href={scopedHref(`/lab/experiment/${labels.related.slug}`, scope)}
                 className="rounded-full border border-clay bg-white/60 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.18em] text-ink underline-offset-4 hover:underline"
               >
                 {labels.related.label} →
@@ -889,6 +900,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           }}
           onReview={(concept) => {
             recordEvent({
+            scope,
               type: "conceptReviewed",
               experimentId: experiment.id,
               subjectId: experiment.subjectId,
@@ -903,7 +915,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           }}
           onRun={({ runId, score }) => {
             setVivaResult(score);
-            recordViva({ experimentId: experiment.id, runId, score });
+            recordViva({ scope, experimentId: experiment.id, runId, score });
           }}
         />
       ) : stage === "assessment" && vivaBank ? (
@@ -1071,8 +1083,9 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           }}
           onComplete={({ procedureComplete }) => {
             if (procedureComplete) {
-              recordProcedureCompleted(experiment.id);
+              recordProcedureCompleted(scope, experiment.id);
               recordEvent({
+            scope,
                 type: "simulationCompleted",
                 experimentId: experiment.id,
                 subjectId: experiment.subjectId,
@@ -1097,8 +1110,9 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             /* Decisions establish procedure completion only. Mastery is
                awarded from a complete viva, never from these choices. */
             if (!procedureComplete) return;
-            recordProcedureCompleted(experiment.id);
+            recordProcedureCompleted(scope, experiment.id);
             recordEvent({
+            scope,
               type:
                 activityData.kind === "MEDICATION_REVIEW"
                   ? "medicationReviewCompleted"

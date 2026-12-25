@@ -5,6 +5,8 @@
 import type { ComponentType } from "react";
 import type { Experiment } from "../../../engine/types";
 import { experimentPath } from "../../../data/experiments";
+import { ProgressScopeContext, withScope } from "../../../progress/scope";
+import { useContext } from "react";
 import type { EnvironmentPalette, SceneKey, SubjectEnvironment } from "../../../data/subjectEnvironments";
 import AnalysisScene from "./scenes/AnalysisScene";
 import PharmacologyScene from "./scenes/PharmacologyScene";
@@ -36,6 +38,7 @@ export default function SubjectEnvironmentHero({
   /** Experiments registered against this subject (confirmed data only). */
   linked: Experiment[];
 }) {
+  const scope = useContext(ProgressScopeContext) ?? "general-lab";
   const primary = linked.find((e) => tagFor(e).tone === "available") ?? null;
   const palette = env.palette;
   const dark = env.tone === "dark";
@@ -69,7 +72,7 @@ export default function SubjectEnvironmentHero({
       <div className="mt-3 flex flex-wrap items-center gap-3 px-1 sm:px-2">
         {primary ? (
           <LabEntryLink
-            href={experimentPath(primary)}
+            href={withScope(experimentPath(primary), scope)}
             label={primary.title}
             className="inline-flex min-h-[44px] items-center gap-2.5 rounded-full px-5 py-2.5 text-[13px] font-semibold text-bone shadow-[0_14px_28px_-16px_rgba(242,106,33,0.8)] transition-transform duration-300 hover:-translate-y-0.5 active:scale-[0.99]"
             style={{ background: palette.interaction }}
@@ -87,7 +90,7 @@ export default function SubjectEnvironmentHero({
       </div>
 
       <div className="mt-4">
-        <Scene palette={palette} practical={primary ? { href: experimentPath(primary), title: primary.title } : undefined} />
+        <Scene palette={palette} practical={primary ? { href: withScope(experimentPath(primary), scope), title: primary.title } : undefined} />
       </div>
     </section>
   );

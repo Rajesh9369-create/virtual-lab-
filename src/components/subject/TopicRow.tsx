@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import type { Topic } from "../../data/curriculum";
 import SourceBadge from "../curriculum/SourceBadge";
 import LearningModuleList from "./LearningModuleList";
 import { recordEvent } from "../../progress/store";
+import { ProgressScopeContext } from "../../progress/scope";
 import EvidencePanel from "../evidence/EvidencePanel";
 import { referencesForTopic } from "../../data/references";
 
@@ -19,11 +20,13 @@ export default function TopicRow({ topic }: { topic: Topic }) {
   const panelId = `${topic.id}-panel`;
 
   /* Expanding a topic records it as explored. */
+  const scope = useContext(ProgressScopeContext);
   const toggle = () => {
     const next = !open;
     setOpen(next);
-    if (next) {
+    if (next && scope) {
       recordEvent({
+        scope,
         type: "topicViewed",
         subjectId: topic.id.split("-topic-")[0],
         topicId: topic.id,

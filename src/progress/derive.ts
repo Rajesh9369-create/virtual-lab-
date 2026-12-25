@@ -5,6 +5,7 @@
  * functions: nothing here reads or writes storage. The rules themselves live
  * in progress/assessment.ts.
  */
+import { scopedHref, type ProgressScope } from "./scope";
 import { EXPERIMENTS, PUBLIC_EXPERIMENTS, PUBLIC_LIBRARY } from "../data/experiments";
 import { CURRICULUM } from "../data/curriculum";
 import type {
@@ -258,7 +259,10 @@ export interface ContinueTarget {
 }
 
 /** The single most relevant unfinished activity. Never invented. */
-export function continueTarget(progress: StudentProgress): ContinueTarget | null {
+export function continueTarget(
+  progress: StudentProgress,
+  scope: ProgressScope
+): ContinueTarget | null {
   const available = PUBLIC_LIBRARY.filter((e) => e.status === "AVAILABLE");
   const statusOf = (id: string) => experimentStatus(progress, id);
 
@@ -269,7 +273,7 @@ export function continueTarget(progress: StudentProgress): ContinueTarget | null
       kind: "experiment",
       title: `Continue ${unfinished.title}`,
       detail: "You started this experiment but have not finished the procedure yet.",
-      href: `#/lab/experiment/${unfinished.slug}`,
+      href: scopedHref(`/lab/experiment/${unfinished.slug}`, scope),
     };
   }
 
@@ -286,7 +290,7 @@ export function continueTarget(progress: StudentProgress): ContinueTarget | null
       detail: inProgress
         ? `${inProgress.answered} of ${inProgress.assigned} questions answered so far.`
         : "You completed the procedure — test your understanding of it.",
-      href: `#/lab/experiment/${awaiting.slug}`,
+      href: scopedHref(`/lab/experiment/${awaiting.slug}`, scope),
     };
   }
 
@@ -302,7 +306,7 @@ export function continueTarget(progress: StudentProgress): ContinueTarget | null
         kind: "review",
         title: `Review ${review}`,
         detail: `Your viva for ${experiment.title} showed this concept needs revision.`,
-        href: `#/lab/experiment/${experiment.slug}`,
+        href: scopedHref(`/lab/experiment/${experiment.slug}`, scope),
       };
     }
   }
@@ -314,7 +318,7 @@ export function continueTarget(progress: StudentProgress): ContinueTarget | null
       kind: "experiment",
       title: `Start ${next.title}`,
       detail: next.shortDescription,
-      href: `#/lab/experiment/${next.slug}`,
+      href: scopedHref(`/lab/experiment/${next.slug}`, scope),
     };
   }
 

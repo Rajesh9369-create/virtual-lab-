@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import {
   EVIDENCE_FILTERS,
   REFERENCES,
@@ -9,6 +9,7 @@ import {
   type Reference,
 } from "../data/references";
 import { recordEvent } from "../progress/store";
+import { ProgressScopeContext } from "../progress/scope";
 import Reveal from "../components/Reveal";
 import { safeExternalUrl } from "@/utils/safeUrl";
 
@@ -39,6 +40,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function ReferenceCard({ reference }: { reference: Reference }) {
+  const scope = useContext(ProgressScopeContext);
   const colour = STATUS_COLOUR[reference.status] ?? "#C94B12";
   const hierarchyIndex = SOURCE_HIERARCHY.indexOf(reference.sourceType);
 
@@ -109,7 +111,9 @@ function ReferenceCard({ reference }: { reference: Reference }) {
             target="_blank"
             rel="noopener noreferrer"
             onClick={() =>
+              scope &&
               recordEvent({
+                scope,
                 type: "resourceViewed",
                 label: `Viewed source — ${reference.title}`,
               })

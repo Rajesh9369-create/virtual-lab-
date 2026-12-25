@@ -1,5 +1,12 @@
 import { useMemo, useState } from "react";
-import { useProgress, resetProgress } from "../progress/store";
+import { useLegacyProgress, useProgress, resetProgress } from "../progress/store";
+import {
+  PROGRESS_SCOPES,
+  SCOPE_LABEL,
+  scopedHref,
+  type ProgressScope,
+  type ProgressScopeKey,
+} from "../progress/scope";
 import {
   continueTarget,
   experimentProgress,
@@ -83,12 +90,75 @@ function Bar({ ratio, colour }: { ratio: number; colour: string }) {
 
 /* ------------------------------------------------------------------- Page */
 
-export default function Progress() {
-  const progress = useProgress();
+/** Progress route. Each view shows exactly one scope; nothing is mixed. */
+export default function Progress({ scope }: { scope: ProgressScopeKey }) {
+  if (scope === "legacy") return <LegacyProgressView />;
+  return <ScopedProgressView scope={scope} />;
+}
+
+/** Scope switch: one link per programme / general practice, plus the legacy bucket. */
+function ScopeSwitch({ current }: { current: ProgressScopeKey }) {
+  const keys: ProgressScopeKey[] = [...PROGRESS_SCOPES, "legacy"];
+  return (
+    <nav aria-label="Progress scope" className="mt-6 flex flex-wrap gap-2">
+      {keys.map((key) => {
+        const active = key === current;
+        return (
+          <a
+            key={key}
+            href={`#/progress?ctx=${key}`}
+            aria-current={active ? "page" : undefined}
+            className={`rounded-full border px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] transition-colors duration-300 ${
+              active ? "border-ember bg-ember/10 text-ink" : "border-clay text-smoke hover:text-ink"
+            }`}
+          >
+            {SCOPE_LABEL[key]}
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Legacy, unassigned records. Shown as a history only. No coverage or mastery. */
+function LegacyProgressView() {
+  const legacy = useLegacyProgress();
+  const total = legacy.events.length;
+  return (
+    <section aria-labelledby="legacy-heading" className="container py-16">
+      <p className="font-mono text-[11px] font-medium uppercase tracking-[0.32em] text-smoke">
+        Progress
+      </p>
+      <h1 id="legacy-heading" className="mt-6 text-4xl font-semibold tracking-[-0.03em] text-ink">
+        Legacy records, unassigned<span className="text-ember">.</span>
+      </h1>
+      <ScopeSwitch current="legacy" />
+      <p className="mt-8 max-w-2xl text-sm leading-relaxed text-smoke">
+        These {total} event{total === 1 ? "" : "s"} were saved before progress was
+        recorded per programme, so their programme is unknown. They are not counted
+        toward any programme's coverage, mastery or percentages, and they are kept
+        unchanged.
+      </p>
+      <ul className="mt-8 space-y-2">
+        {legacy.events.slice(0, 50).map((e) => (
+          <li key={e.id} className="text-sm text-ink">
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-smoke">
+              Legacy, unassigned ·{" "}
+            </span>
+            {e.label}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ScopedProgressView({ scope }: { scope: ProgressScope }) {
+  const progress = useProgress(scope);
   const [confirmReset, setConfirmReset] = useState(false);
 
   const summary = useMemo(() => summarise(progress), [progress]);
-  const target = useMemo(() => continueTarget(progress), [progress]);
+  const target = useMemo(() => continueTarget(progress, scope), [progress, scope]);
   const mastery = useMemo(() => masteryViews(progress), [progress]);
   const band = useMemo(() => overallMastery(progress), [progress]);
   const subjects = useMemo(() => subjectProgress(progress), [progress]);
@@ -149,6 +219,9 @@ export default function Progress() {
             Your lab journey starts here
             <span className="text-ember">.</span>
           </h1>
+          <div className="flex justify-center">
+            <ScopeSwitch current={scope} />
+          </div>
 
           <div className="mx-auto mt-9 grid max-w-2xl gap-px overflow-hidden rounded-2xl border border-clay bg-clay/70 sm:grid-cols-2">
             {[
@@ -235,6 +308,7 @@ export default function Progress() {
               </div>
             )}
           </div>
+          <ScopeSwitch current={scope} />
         </div>
       </header>
 
@@ -357,7 +431,7 @@ export default function Progress() {
                 return (
                   <li key={view.experimentId}>
                     <a
-                      href={`#/lab/experiment/${entry.slug}`}
+                      href={scopedHref(`/lab/experiment/${entry.slug}`, scope)}
                       className="group flex flex-wrap items-center gap-x-5 gap-y-4 rounded-[20px] border border-clay bg-white/70 p-4 transition-all duration-300 hover:border-ink/25 hover:bg-white"
                     >
                       <span className="relative block h-14 w-20 shrink-0 overflow-hidden rounded-xl">
@@ -435,6 +509,7 @@ export default function Progress() {
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-smoke">
                   Concept by concept, from completed viva runs on this device.
+                  Self-attested on this device; not verified.
                   Counts use first attempts only; retries are kept separately.
                 </p>
               </div>
@@ -550,12 +625,12 @@ export default function Progress() {
                 <button
                   type="button"
                   onClick={() => {
-                    resetProgress();
+                    resetProgress(scope);
                     setConfirmReset(false);
                   }}
                   className="cursor-pointer rounded-full border border-ember/60 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-ember-deep"
                 >
-                  Clear everything
+                  Clear {SCOPE_LABEL[scope]}
                 </button>
                 <button
                   type="button"

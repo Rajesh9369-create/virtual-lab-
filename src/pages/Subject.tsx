@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import {
   LEARNING_MODULE_TYPES,
   MODULE_PURPOSE,
@@ -9,6 +9,7 @@ import {
 import { PUBLIC_EXPERIMENTS as EXPERIMENTS, experimentPath } from "../data/experiments";
 import { visualForSubject } from "../data/visuals";
 import { recordEvent } from "../progress/store";
+import { ProgressScopeContext, withScope } from "../progress/scope";
 import SubjectNav from "../components/subject/SubjectNav";
 import TopicRow from "../components/subject/TopicRow";
 import LearningPath from "../components/subject/LearningPath";
@@ -63,13 +64,16 @@ export default function Subject({
   const linkedExperiments = EXPERIMENTS.filter((e) => e.subjectId === subject.id);
 
   /* Opening a subject becomes part of the learning record. */
+  const scope = useContext(ProgressScopeContext);
   useEffect(() => {
+    if (!scope) return;
     recordEvent({
+      scope,
       type: "subjectViewed",
       subjectId: subject.id,
       label: `Opened ${subject.name}`,
     });
-  }, [subject.id, subject.name]);
+  }, [subject.id, subject.name, scope]);
 
   const heroFirst = Boolean(env && builtScene);
   const hasAvailableLink = linkedExperiments.some((e) => e.status === "AVAILABLE");
@@ -326,7 +330,7 @@ export default function Subject({
                       return (
                         <li key={experiment.id}>
                           <a
-                            href={`#${experimentPath(experiment)}`}
+                            href={`#${withScope(experimentPath(experiment), scope ?? "general-lab")}`}
                             className="group flex h-full flex-col overflow-hidden rounded-[22px] border border-clay bg-white/70 transition-all duration-300 hover:-translate-y-1 hover:border-ink/25 hover:bg-white hover:shadow-[0_26px_54px_-36px_rgba(29,27,26,0.45)]"
                           >
                             <span className="relative block aspect-[16/10] overflow-hidden">

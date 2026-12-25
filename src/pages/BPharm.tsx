@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useContext, useEffect, type ReactNode } from "react";
 import {
   BPHARM_CREDIT_DISCREPANCIES,
   BPHARM_SEMESTER_CREDITS,
@@ -14,6 +14,7 @@ import { environmentForSubject } from "../data/subjectEnvironments";
 import ProgrammeSwitch from "../components/programme/ProgrammeSwitch";
 import SubjectEnvironmentHero from "../components/subject/environment/SubjectEnvironmentHero";
 import { recordEvent } from "../progress/store";
+import { ProgressScopeContext } from "../progress/scope";
 
 const KIND_LABEL: Record<BpSubject["kind"], string> = {
   theory: "Theory",
@@ -195,14 +196,16 @@ function SubjectPage({ routeCode }: { routeCode: string }) {
   const env = subject ? environmentForSubject(subject.id) : null;
   const counterpart = subject ? bpCounterpart(subject) : null;
 
+  const scope = useContext(ProgressScopeContext);
   useEffect(() => {
-    if (!subject) return;
+    if (!subject || !scope) return;
     recordEvent({
+      scope,
       type: "subjectViewed",
       subjectId: subject.id,
       label: `Opened ${subject.code} ${subject.name}`,
     });
-  }, [subject]);
+  }, [subject, scope]);
 
   if (!subject) return <Missing />;
   const yearRecord = BPHARM_YEARS.find((y) => y.semesters.includes(subject.semester));
