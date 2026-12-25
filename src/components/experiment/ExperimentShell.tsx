@@ -1215,6 +1215,31 @@ export default function ExperimentShell({
             <StageObserve state={state} />
           ))}
 
+        {stage === "observe" && state.observations.length > 0 && (
+          <div className="mt-8">
+            <button
+              type="button"
+              data-observe-continue
+              onClick={() => {
+                setStage("calculate");
+                const reduce = window.matchMedia(
+                  "(prefers-reduced-motion: reduce)"
+                ).matches;
+                window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+              }}
+              className="group inline-flex min-h-[44px] cursor-pointer items-center gap-3 rounded-full bg-ink px-8 py-4 text-sm font-semibold text-bone transition-all duration-300 hover:bg-ember-deep active:scale-[0.98]"
+            >
+              Continue to Calculate
+              <span
+                className="transition-transform duration-300 group-hover:translate-x-1"
+                aria-hidden="true"
+              >
+                →
+              </span>
+            </button>
+          </div>
+        )}
+
         {stage === "calculate" &&
           (dilution ? (
             <DilutionCalculate
