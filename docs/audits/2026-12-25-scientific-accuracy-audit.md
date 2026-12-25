@@ -6,7 +6,7 @@
 > - Dose–response concentration wired to the EC50 observation: **addressed** in `e42dc4e` (commit: synchronise dose–response observations and calculations). Not re-audited here.
 > - `ref-ip-2026` registered as IP_OFFICIAL while the IPC page did not load: **OPEN**. Classification should be IP_RELATED / VERIFICATION_REQUIRED.
 > - One-compartment and oral PK wording and simplifications (`timeBelowReference` label; F = 1 stated as simplification): **OPEN**, not addressed.
-> - Parameters marked SOURCE VERIFICATION REQUIRED (1% tolerance, aliquot range, endpoint window, 25 °C assumption): **OPEN**. See `docs/validation/2026-12-20-practical-assessment-validation.md`.
+> - Parameters marked SOURCE VERIFICATION REQUIRED (1% tolerance, aliquot range, endpoint window, 25 °C assumption): **OPEN**. See `docs/validation/2026-12-25-practical-assessment-validation.md`.
 > The original text below is preserved unchanged for the record. Its "Audit status" line and its statements about the current code describe the code at that time.
 
 # Scientific Accuracy Audit — Virtual Lab (branch arena/37bc2660-virtual-lab)

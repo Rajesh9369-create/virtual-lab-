@@ -57,7 +57,7 @@ Notes:
 - Equivalence at pH 7.00 at 25 °C: stated assumption. Temperature dependence of pKw: **SOURCE VERIFICATION REQUIRED**.
 - Volumetric tolerance: vendor and standards pages conflict (ISO 1042 0.15 mL vs ASTM E288 0.12 mL, 250 mL Class A). Not used. **SOURCE VERIFICATION REQUIRED.**
 - ±1 % tolerance and 0.01 mL titration control resolution (real drop about 0.05 mL): NON_IP_EDUCATIONAL simulation choices.
-- `ref-ip-2026` (IP_OFFICIAL with the IPC page unverified): **OPEN**, see `docs/audits/2026-12-20-scientific-accuracy-audit.md`.
+- `ref-ip-2026` (IP_OFFICIAL with the IPC page unverified): **OPEN**, see `docs/audits/2026-12-25-scientific-accuracy-audit.md`.
 
 ## 7. Limitations and open items
 - No assessment of the real titration or dilution practical in a laboratory.
