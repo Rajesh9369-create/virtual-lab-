@@ -33,6 +33,8 @@ export interface ExperimentPresentation {
   visibility: PresentationVisibility;
   /** Only for duplicate records: the canonical public slug. */
   canonicalSlug?: string;
+  /** A visible link to the companion record (same topic, different presentation). */
+  related?: { slug: string; label: string };
 }
 
 /**
@@ -45,11 +47,22 @@ export const PRESENTATION: Record<string, ExperimentPresentation> = {
   "exp-one-compartment-pk": { kind: "educational-simulation", visibility: "listed" },
   "sim-dose-response": { kind: "educational-simulation", visibility: "listed" },
   "sim-pk-dynamics": { kind: "educational-simulation", visibility: "listed" },
-  "sim-clinical-medication-review": { kind: "clinical-learning-activity", visibility: "listed" },
+  "sim-clinical-medication-review": {
+    kind: "clinical-learning-activity",
+    visibility: "listed",
+    related: {
+      slug: "medication-review-activity",
+      label: "Open the structured medication review activity",
+    },
+  },
   "act-medication-review": {
     kind: "clinical-learning-activity",
     visibility: "duplicate",
     canonicalSlug: "clinical-medication-review",
+    related: {
+      slug: "clinical-medication-review",
+      label: "Back to the medication review simulation",
+    },
   },
   "act-counselling": { kind: "clinical-learning-activity", visibility: "listed" },
   "act-drug-information": { kind: "clinical-learning-activity", visibility: "listed" },
@@ -92,6 +105,7 @@ export interface ExperimentLabels {
   availability: string;
   verification: string;
   visibility: PresentationVisibility;
+  related?: { slug: string; label: string };
 }
 
 /**
@@ -112,12 +126,19 @@ export function presentationOf(
     verification:
       (sourceStatus && VERIFICATION_LABEL[sourceStatus]) || "Source verification required",
     visibility: entry?.visibility ?? "listed",
+    related: entry?.related,
   };
 }
 
 /** True when the record should appear in public listings and be routable. */
 export function isPubliclyListed(experimentId: string): boolean {
   return (PRESENTATION[experimentId]?.visibility ?? "listed") === "listed";
+}
+
+/** True when the record can be opened by its slug. Duplicates stay routable so
+ *  that a visible link reaches them; only internal demonstrations are withheld. */
+export function isRoutable(experimentId: string): boolean {
+  return !isDevelopmentOnly(experimentId);
 }
 
 /** True when the record is an internal development demonstration. */

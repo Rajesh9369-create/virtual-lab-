@@ -12,7 +12,7 @@
  * pharmacopoeial status is asserted.
  */
 import type { DevelopmentStatus, SourceMeta } from "./curriculum";
-import { isDevelopmentOnly, isPubliclyListed } from "./presentation";
+import { isDevelopmentOnly, isPubliclyListed, isRoutable } from "./presentation";
 import type { ExperimentType } from "../engine/types";
 import type { VisualAsset } from "./visuals";
 import { DOMAIN_VISUALS } from "./visuals";
@@ -1066,13 +1066,14 @@ export const EXPERIMENTS: Experiment[] = [
   MEDICATION_ERROR_EXPERIMENT,
 ];
 
-/** Public lookup: internal demonstrations and duplicate records are not routable. */
+/** Listed experiments: what students see in lists, subjects and progress. */
 export const PUBLIC_EXPERIMENTS: Experiment[] = EXPERIMENTS.filter((e) =>
   isPubliclyListed(e.id)
 );
 
+/** Routable experiments: listed records plus unlisted duplicates reached by a visible link. */
 export function findExperiment(slug: string): Experiment | undefined {
-  return PUBLIC_EXPERIMENTS.find((e) => e.slug === slug);
+  return EXPERIMENTS.find((e) => e.slug === slug && isRoutable(e.id));
 }
 
 /**

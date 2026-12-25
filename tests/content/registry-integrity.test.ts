@@ -75,4 +75,24 @@ test("only available records are counted as available", () => {
   assert.equal(available + planned + PUBLIC_LIBRARY.filter((e) => e.status !== "AVAILABLE" && e.status !== "PLANNED").length, PUBLIC_LIBRARY.length);
 });
 
+test("public counts reconcile: listed + duplicate + development equals registry records", () => {
+  const listed = EXPERIMENTS.filter((e) => PRESENTATION[e.id]?.visibility === "listed").length;
+  const dup = EXPERIMENTS.filter((e) => PRESENTATION[e.id]?.visibility === "duplicate").length;
+  const dev = EXPERIMENTS.filter((e) => PRESENTATION[e.id]?.visibility === "development").length;
+  assert.equal(listed, PUBLIC_EXPERIMENTS.length);
+  assert.equal(listed + dup + dev, EXPERIMENTS.length);
+});
+
+test("duplicate medication review is routable by slug and links both ways", () => {
+  const dup = findExperiment("medication-review-activity");
+  assert.ok(dup, "duplicate must be reachable by its slug");
+  assert.equal(PUBLIC_EXPERIMENTS.includes(dup!), false, "duplicate must stay unlisted");
+  assert.equal(PRESENTATION[dup!.id]?.related?.slug, "clinical-medication-review");
+  assert.equal(PRESENTATION["sim-clinical-medication-review"]?.related?.slug, "medication-review-activity");
+});
+
+test("development demonstration is not routable", () => {
+  assert.equal(findExperiment("framework-preview"), undefined);
+});
+
 runAll();

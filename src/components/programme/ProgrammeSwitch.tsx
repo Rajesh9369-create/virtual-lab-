@@ -13,7 +13,8 @@ export default function ProgrammeSwitch({
   current,
   eyebrow = "Choose your programme",
 }: {
-  current: ProgrammeId;
+  /** The programme this page belongs to, or null on shared pages (neutral state). */
+  current: ProgrammeId | null;
   eyebrow?: string;
 }) {
   const [remembered, remember] = useProgrammePreference();

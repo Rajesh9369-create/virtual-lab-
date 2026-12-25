@@ -188,7 +188,7 @@ export default function Lab() {
       />
 
       <div className="container pb-2">
-        <ProgrammeSwitch current="pharmd" />
+        <ProgrammeSwitch current={null} />
       </div>
 
       {/* Library */}

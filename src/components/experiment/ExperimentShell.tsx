@@ -849,6 +849,14 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             <span className="rounded-full border border-clay bg-white/60 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.18em] text-smoke">
               {labels.verification}
             </span>
+            {labels.related && (
+              <a
+                href={`#/lab/experiment/${labels.related.slug}`}
+                className="rounded-full border border-clay bg-white/60 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.18em] text-ink underline-offset-4 hover:underline"
+              >
+                {labels.related.label} →
+              </a>
+            )}
             <EvidencePanel
               references={evidence}
               contextLabel={experiment.title}
