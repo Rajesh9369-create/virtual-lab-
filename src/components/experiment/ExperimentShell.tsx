@@ -995,6 +995,15 @@ export default function ExperimentShell({
                   calculation are not both validated yet. Repeat the practical and take the viva again.
                 </p>
               ) : null}
+              {beerLambert ? (
+                <p
+                  className="mt-3 max-w-sm text-[11.5px] leading-relaxed"
+                  style={{ color: theme.panel.dim }}
+                  data-bl-mastery-label
+                >
+                  Self-attested mastery, recorded on this device only. Not verified by a teacher or institution.
+                </p>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setStage("viva")}
