@@ -25,6 +25,19 @@ import {
 import { MASTERY_COLOUR } from "../engine/viva";
 import { PUBLIC_LIBRARY as LIBRARY } from "../data/experiments";
 import { DOMAIN_VISUALS } from "../data/visuals";
+import { vivaBankFor } from "../data/viva";
+import { revisionSuggestions, type RevisionCatalogue } from "../progress/revision";
+
+/* Catalogue for Revision: only available experiments, and only prompts that exist in the bank. */
+const REVISION_CATALOGUE: RevisionCatalogue = {
+  experiments: LIBRARY.filter((e) => e.status === "AVAILABLE" && e.experiment).map((e) => ({
+    id: e.experiment!.id,
+    slug: e.slug,
+    title: e.title,
+  })),
+  questionPrompt: (experimentId, questionId) =>
+    vivaBankFor(experimentId)?.questions.find((q) => q.id === questionId)?.prompt,
+};
 
 /* ------------------------------------------------------------- Primitives */
 
@@ -108,7 +121,7 @@ function ScopeSwitch({ current }: { current: ProgressScopeKey }) {
             key={key}
             href={`#/progress?ctx=${key}`}
             aria-current={active ? "page" : undefined}
-            className={`rounded-full border px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] transition-colors duration-300 ${
+            className={`inline-flex min-h-[44px] items-center rounded-full border px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] transition-colors duration-300 ${
               active ? "border-ember bg-ember/10 text-ink" : "border-clay text-smoke hover:text-ink"
             }`}
           >
@@ -159,6 +172,7 @@ function ScopedProgressView({ scope }: { scope: ProgressScope }) {
 
   const summary = useMemo(() => summarise(progress), [progress]);
   const target = useMemo(() => continueTarget(progress, scope), [progress, scope]);
+  const revision = useMemo(() => revisionSuggestions(progress, scope, REVISION_CATALOGUE), [progress, scope]);
   const mastery = useMemo(() => masteryViews(progress), [progress]);
   const band = useMemo(() => overallMastery(progress), [progress]);
   const subjects = useMemo(() => subjectProgress(progress), [progress]);
@@ -222,6 +236,7 @@ function ScopedProgressView({ scope }: { scope: ProgressScope }) {
           <div className="flex justify-center">
             <ScopeSwitch current={scope} />
           </div>
+          <p className="mt-6 text-sm text-smoke" data-revision-empty>Nothing to revise yet.</p>
 
           <div className="mx-auto mt-9 grid max-w-2xl gap-px overflow-hidden rounded-2xl border border-clay bg-clay/70 sm:grid-cols-2">
             {[
@@ -400,6 +415,43 @@ function ScopedProgressView({ scope }: { scope: ProgressScope }) {
           </div>
         </section>
       )}
+
+      {/* Revision: self-study suggestions from this scope's own events */}
+      <section aria-labelledby="revision-heading" className="border-b border-clay/70">
+        <div className="container py-10">
+          <h2 id="revision-heading" className="font-mono text-[9.5px] uppercase tracking-[0.26em] text-smoke">
+            Revision
+          </h2>
+          <p className="mt-2 max-w-2xl text-xs leading-relaxed text-smoke">
+            Self-study suggestions from your own activity in {SCOPE_LABEL[scope]} on this device.
+            They are not an assessment and do not change your mastery or completion.
+          </p>
+          {revision.length === 0 ? (
+            <p className="mt-5 text-sm text-ink" data-revision-empty>Nothing to revise yet.</p>
+          ) : (
+            <ul className="mt-5 grid gap-3 md:grid-cols-2">
+              {revision.map((item) => (
+                <li key={item.key} data-revision-item={item.kind}>
+                  <a
+                    href={item.href}
+                    className="block rounded-[18px] border border-clay bg-white p-4 transition-colors hover:border-ember"
+                  >
+                    <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-ember-deep">
+                      {item.kind === "practical"
+                        ? "Repeat the practical"
+                        : item.kind === "viva-question"
+                          ? "Revise a viva question"
+                          : "Next step"}
+                    </span>
+                    <span className="mt-2 block text-sm font-medium leading-snug text-ink">{item.title}</span>
+                    <span className="mt-1.5 block text-[12.5px] leading-relaxed text-smoke">{item.reason}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
 
       {/* Experiments */}
       <section aria-labelledby="experiments-heading" className="border-b border-clay/70">

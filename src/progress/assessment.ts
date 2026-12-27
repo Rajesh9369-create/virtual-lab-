@@ -46,6 +46,8 @@ export interface VivaRunInput {
   now: number;
   /** Launch context of the attempt (programme scope). */
   context?: ProgressScope;
+  /** Question ids answered wrongly on the first attempt (from the viva screen). */
+  wrongQuestionIds?: string[];
 }
 
 /** Store the practical evidence for the current attempt. Replaces any earlier
@@ -180,6 +182,7 @@ function applyCompletedRun(progress: StudentProgress, input: VivaRunInput): Stud
     mastered: score.mastered,
     needsReview: score.needsReview,
     unassessed: score.unassessed,
+    wrongQuestionIds: (input.wrongQuestionIds ?? []).filter((id) => typeof id === "string").slice(0, 60),
   };
 
   /* Concept mastery = latest complete run. Replaces earlier snapshots (and

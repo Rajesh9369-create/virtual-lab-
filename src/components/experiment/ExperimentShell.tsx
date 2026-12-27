@@ -959,9 +959,9 @@ export default function ExperimentShell({
             ).matches;
             window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
           }}
-          onRun={({ runId, score }) => {
+          onRun={({ runId, score, wrongQuestionIds }) => {
             setVivaResult(score);
-            recordViva({ scope, experimentId: experiment.id, runId, score });
+            recordViva({ scope, experimentId: experiment.id, runId, score, wrongQuestionIds });
           }}
         />
       ) : stage === "assessment" && vivaBank ? (

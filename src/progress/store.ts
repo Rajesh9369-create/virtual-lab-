@@ -221,6 +221,8 @@ export interface RecordVivaInput {
   /** Unique per viva run. A repeated save of the same run is ignored. */
   runId: string;
   score: VivaScore;
+  /** Question ids answered wrongly on the first attempt. */
+  wrongQuestionIds?: string[];
 }
 
 /** Record a viva run in one scope. Complete runs become history and update
@@ -233,6 +235,7 @@ export function recordViva(input: RecordVivaInput) {
       score: input.score,
       now: Date.now(),
       context: input.scope,
+      wrongQuestionIds: input.wrongQuestionIds,
     })
   );
 }

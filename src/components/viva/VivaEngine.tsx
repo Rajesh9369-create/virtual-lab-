@@ -34,7 +34,7 @@ type Props = {
   /** Fired after every answered question with the current run's score. The
    *  parent saves COMPLETE runs (once per runId) and may keep INCOMPLETE ones
    *  as in-progress evidence. A retake arrives with a new runId. */
-  onRun?: (run: { runId: string; score: VivaScore }) => void;
+  onRun?: (run: { runId: string; score: VivaScore; wrongQuestionIds: string[] }) => void;
   /** Optional note under the completion line (used only by Beer–Lambert). */
   labelNote?: string;
   /** True for a practical experiment whose current attempt is not creditable.
@@ -82,7 +82,10 @@ export default function VivaEngine({
   /* Report the run whenever an answer is recorded. Retakes start a new run. */
   useEffect(() => {
     if (score.answered === 0 || !onRun) return;
-    onRun({ runId, score });
+    const wrongQuestionIds = viva.answers
+      .filter((a) => !a.firstCorrect && bank.questions.some((q) => q.id === a.questionId))
+      .map((a) => a.questionId);
+    onRun({ runId, score, wrongQuestionIds });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viva.answers, runId]);
 

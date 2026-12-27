@@ -12,18 +12,21 @@ if (!existsSync(esbuild)) {
   console.error("esbuild not found. Run npm ci first.");
   process.exit(1);
 }
-const out = join(mkdtempSync(join(tmpdir(), "progress-")), "scoped-progress.cjs");
-execFileSync(
-  esbuild,
-  [
-    join(root, "tests", "progress", "scoped-progress.test.ts"),
-    "--bundle",
-    "--platform=node",
-    "--format=cjs",
-    "--jsx=automatic",
-    `--outfile=${out}`,
-    "--log-level=warning",
-  ],
-  { stdio: "inherit" }
-);
-execFileSync(process.execPath, [out], { stdio: "inherit" });
+const dir = mkdtempSync(join(tmpdir(), "progress-"));
+for (const name of ["scoped-progress", "revision"]) {
+  const out = join(dir, `${name}.cjs`);
+  execFileSync(
+    esbuild,
+    [
+      join(root, "tests", "progress", `${name}.test.ts`),
+      "--bundle",
+      "--platform=node",
+      "--format=cjs",
+      "--jsx=automatic",
+      `--outfile=${out}`,
+      "--log-level=warning",
+    ],
+    { stdio: "inherit" }
+  );
+  execFileSync(process.execPath, [out], { stdio: "inherit" });
+}

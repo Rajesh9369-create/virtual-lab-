@@ -127,6 +127,8 @@ export interface VivaRunRecord {
   mastered: string[];
   needsReview: string[];
   unassessed: string[];
+  /** Question ids answered wrongly on the first attempt. Absent on runs saved before this field existed. */
+  wrongQuestionIds?: string[];
 }
 
 /** Pre-correction record. Kept for history, never verified. */
