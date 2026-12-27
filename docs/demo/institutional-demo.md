@@ -49,13 +49,13 @@ Notes for the presenter:
 
 ## 3. Audit status, F-01 to F-24 (dated 2026-12-27)
 
-Definitions use the repo's own wording. The full F-01–F-24 register from the Prompt 18 brief is **not in this repository**. Where an ID is not defined in any repo file, the row says so and nothing is assumed. Status key: **Closed** = verified by a committed test or a recorded live check; **Partly** = partly done or not observed on the target; **Open** = not done.
+Definitions use the repo's own wording. The full register, with evidence and dates for every row, is in [`docs/audits/findings-register.md`](../audits/findings-register.md). The rows below match it. Status key: **Closed** = verified by a committed test or a recorded live check; **Partly** = partly done or not observed on the target; **Open** = not done.
 
 | ID | Definition (repo wording) | Status (2026-12-27) | Evidence |
 |---|---|---|---|
 | F-01 | Pharm.D-only homepage messaging | Closed | Live homepage text check, Prompt 19 (2026-12-21), `docs/audits/2026-12-25-prompt18-product-audit-inspection-snapshot.md` |
 | F-02 | Progress not scoped by programme | Closed for programme scoping. Cross-device progress is still not built | `src/progress/store.ts` (`pvl.student-progress.v2`); `tests/progress/scoped-progress.test.ts` 12/12; smoke check 2026-12-27 |
-| F-03 | Not defined in repo | Not assessed | None |
+| F-03 | Programme-scoped progress (see register; split from F-02 not recorded) | Closed | Commit `bcebb7a`; `tests/progress/scoped-progress.test.ts` 12/12 |
 | F-04 | Mastery browser-stored and self-attested | Open (labelled) | Label "Self-attested on this device; not verified" in `src/pages/Progress.tsx` |
 | F-05 | Authentication backend not configured | Open | `/signin` shows "BACKEND NOT CONFIGURED"; migrations `0001`–`0005` not applied to any live project (`996c876`, `docs/engineering/assessment-integrity.md`) |
 | F-06 | Placeholder counts inflating totals (presentation) | Partly. Presentation corrected; placeholder modules still exist in data | Prompt 19 row (snapshot); `src/data/curriculum.ts` header "STRUCTURAL SCAFFOLDING" |
@@ -68,15 +68,15 @@ Definitions use the repo's own wording. The full F-01–F-24 register from the P
 | F-13 | Lab preview says no lab is live | Closed | Live homepage count check, Prompt 19 (snapshot) |
 | F-14 | References unverified | Open | `src/data/references.ts`: 11 of 19 entries have `verified: false` (grep, 2026-12-27) |
 | F-15 | B.Pharm applicability to the 2026 scheme unconfirmed | Open | `src/pages/BPharm.tsx` (2026 NEP 2020 syllabus "could not be" reached, and the edition line on B.Pharm pages) |
-| F-16 | Not defined in repo | Not assessed | None |
+| F-16 | Year 6 (Pharm.D) has no content | Open | `src/data/curriculum.ts` `year-06`: `subjects: []`, `experiences: []` |
 | F-17 | No automated checks on push | Partly | `.github/workflows/ci.yml` present; not observed running on GitHub |
 | F-18 | CSP cannot enforce frame-ancestors | Partly | `vercel.json` sends `X-Frame-Options: DENY` and `frame-ancestors 'none'`; `tests/security/frame-headers.test.mjs`. Deployed headers not observed |
 | F-19 | Single large inline bundle | Open (report only) | `dist/index.html` 4,300,183 bytes raw, 2,635,381 gzip (`docs/audits/2026-12-27-prompt25-status.md`) |
-| F-20 | Not defined in repo | Not assessed | None |
-| F-21 | Not defined in repo | Not assessed | None |
+| F-20 | Commits not backed up on GitHub | Closed for this branch | Pushed: remote = `1b4e008` (2026-12-27) |
+| F-21 | No faculty sign-off before content is marked verified | Open | `src/backend/supabaseAdapter.ts` `setContentStatus` (status field only, no sign-off record) |
 | F-22 | Viva answer flags readable in shipped page source | Open | `dist/index.html` contains `correct:!0` flags (66). Migration `0005` limits database reads only, not the client bundle (`996c876`) |
 | F-23 | Touch targets | Partly | 76 → 9 at 390 px; the 9 are hidden "Skip to content" links. Progress at 390: nothing under 44 px except the skip link (`tests/kit/revision.mjs`, 2026-12-27) |
-| F-24 | Not defined in repo | Not assessed | None |
+| F-24 | Teach Back (text v1 built; voice not built) | Partly | Commit `fc5f29a`; `tests/kit/teach-back.mjs` 7/7 |
 
 ---
 
