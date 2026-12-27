@@ -34,3 +34,16 @@ Wording: repo wording where it exists (`docs/audits/2026-12-25-prompt18-product-
 | F-22 | Viva answer flags readable in the shipped page source | open | `dist/index.html` contains 66 `correct:!0` occurrences (grep, 2026-12-27). Migration `0005` limits database reads only (`supabase/migrations/0005_viva_answer_key_and_content_scope.sql`) | 2026-12-27 |
 | F-23 | Touch targets | partly | 76 → 9 at 390 px, where the 9 are hidden "Skip to content" links (`docs/audits/2026-12-27-prompt25-status.md`). Progress at 390: kit touch scan, "nothing under 44px except the skip link" (`tests/kit/revision.mjs` line 142; revision kit run in Prompt 29 final validation, `/tmp/p29-final-rev.log`, not re-run in Prompt 30) | 2026-12-27 |
 | F-24 | Teach Back (text v1 built; voice not built) | partly | Text v1: commit `fc5f29a`, `src/data/teachBack.ts`, `src/components/teachback/TeachBackPanel.tsx`; `tests/kit/teach-back.mjs` 7/7 (Prompt 28). Voice not built | 2026-12-27 |
+
+## Defects and test status (Prompt 31, 2026-12-27)
+
+These are not F-numbered findings. They come from `docs/engineering/supabase-setup.md` and the Prompt 30 review, and are tracked here so their status is in one place.
+
+| ID | Item | Status | Evidence (file or commit) | Date |
+|---|---|---|---|---|
+| D-1 | No administrator screen for role changes or faculty assignments. `set_profile_role` has no caller in `src` or `tests` | open | `grep set_profile_role src tests` (no callers, 2026-12-27). Until a screen exists, steps 9–10 are owner SQL using the 0006 helpers | 2026-12-27 |
+| D-2 | Owner SQL for roles and assignments wrote no audit row | partly: resolved in PGlite, not on a live project | Migration `0006_audited_admin_helpers.sql`; PGlite checks H2, H9, H12 pass (`npm run verify:sql`, 2026-12-27). Live project not tested | 2026-12-27 |
+| E-1 | PK and Dose-response Interpret stage said "the calculated result follows" when Calculate was skipped | closed (verified by kit, 390 px) | Commit `0af630f`: `LabInterpret` takes `hasEnteredValues`; neutral wording without entered values. `tests/kit/interpret-wording.mjs` 6/6 (PASS, 2026-12-27), chained in `npm run verify:smoke` (exit 0) | 2026-12-27 |
+| SQL-1 | SQL suite (PGlite, in-memory, stub auth): stub, migrations 0001–0006, regression file | passing on PGlite; not run on a live Supabase project | `npm run verify:sql`: 79/79 assertions (2026-12-27). Commit `79d50a6` (harness) and the 0006 commit. Stub is not Supabase | 2026-12-27 |
+| SQL-2 | Migration 0005 checks V1–V13 (column-level answer key, faculty and audit access, progress scope) | passing on PGlite; live unverified | 13/13 in the SQL-1 run (2026-12-27). Failures seen during the build were stub or harness gaps only, listed in `supabase/tests/README.md` | 2026-12-27 |
+| SQL-3 | Migration 0006 helpers (owner only; audit rows; student cannot escalate) | passing on PGlite; live unverified | H1–H15 in the SQL-1 run (2026-12-27) | 2026-12-27 |

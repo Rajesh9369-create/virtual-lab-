@@ -28,6 +28,7 @@ What this guide does: connects the deployed app to a Supabase database, so that 
    3. `supabase/migrations/0003_account_permissions.sql`
    4. `supabase/migrations/0004_faculty_assignment_privacy.sql`
    5. `supabase/migrations/0005_viva_answer_key_and_content_scope.sql`
+   6. `supabase/migrations/0006_audited_admin_helpers.sql`
 
    Do not edit the files. Do not run any file from `supabase/tests/` on this project. `rls_regression.sql` is for a disposable local database only.
    **UNVERIFIED:** that each file applies cleanly on a live project. The migrations were checked by static SQL-text tests (`tests/security/*.test.mjs`) but not run against a live database.
@@ -51,34 +52,36 @@ What this guide does: connects the deployed app to a Supabase database, so that 
 
 8. **Redeploy.** Changing environment variables does not change a deployed build. Start a new production deployment after step 7.
 
-9. **Create the first administrator (developer step, SQL Editor, database owner).** New accounts are always `STUDENT` (`handle_new_auth_user`, migration 0003). The app has **no screen** that changes roles. The function `set_profile_role` (migration 0003) can change roles, but it needs a signed-in administrator session, and the SQL Editor has none. From the function text, `auth.uid()` should be empty there, so the function would raise "Unauthenticated request" (**UNVERIFIED:** not checked on a live project). So the first administrator is made directly:
+9. **Create the first administrator (developer step, SQL Editor, database owner).** New accounts are always `STUDENT` (`handle_new_auth_user`, migration 0003). The app has **no screen** that changes roles. `set_profile_role` (migration 0003) needs a signed-in administrator session, which the SQL Editor does not have. Use the audited helper from migration 0006 instead:
     1. Find the account's user id: *Authentication → Users*, copy the id of the account that belongs to the person.
     2. In the SQL Editor (*New query*), run, with the id filled in:
        ```sql
-       update profiles set role = 'ADMIN' where user_id = '<the account id>';
+       select admin_set_profile_role('<the account id>', 'ADMIN');
        ```
-    3. Check: `select user_id, role from profiles where user_id = '<the account id>';` must show `ADMIN`.
+    3. Check: `select user_id, role from profiles where user_id = '<the account id>';` must show `ADMIN`. Check the audit row: `select action, details from audit_logs where entity_id = '<the account id>' order by created_at desc limit 1;` must show `"actor": "sql-editor"`.
 
-   The SQL Editor runs as the database owner, so the guard `profiles_guard_update` (migration 0003) allows the change. This statement writes **no** `audit_logs` row, unlike `set_profile_role`. Record who made the change and when, in your own log. **UNVERIFIED:** not run on a live project. Defect D-1 below.
+   `admin_set_profile_role` is `SECURITY DEFINER`, is owned by the database owner, and writes an `audit_logs` row (`profile_role_changed`) with the old and new role. It is **not** callable by `anon`, `authenticated` or `service_role`. **Tested in PGlite only** (in-memory, stub auth; `npm run verify:sql`, checks H1–H4, H14). **UNVERIFIED** on a live project. Defect D-1 below.
 
 10. **Assign faculty to students (developer step, SQL Editor, database owner).** Faculty access is limited to rows in `faculty_assignments` (migration 0004). A faculty member reads a student's records only through such a row. Do these in order:
     1. Make the faculty account `FACULTY` (same method as step 9):
        ```sql
-       update profiles set role = 'FACULTY' where user_id = '<faculty account id>';
+       select admin_set_profile_role('<faculty account id>', 'FACULTY');
        ```
-    2. Assign one student. The trigger `faculty_assignments_guard` rejects the row unless the faculty account is already `FACULTY`, and the table rejects a user assigned to themselves:
+    2. Assign one student. `admin_assign_faculty` writes the row and an audit row (`faculty_assignment_created`). The guard `faculty_assignments_guard` (0004) still refuses an assignee who is not already `FACULTY`, and the table refuses a user assigned to themselves:
        ```sql
-       insert into faculty_assignments (faculty_user_id, student_user_id, assigned_by)
-       values ('<faculty account id>', '<student account id>', '<your administrator account id>');
+       select admin_assign_faculty('<faculty account id>', '<student account id>');
        ```
     3. Check: `select * from faculty_assignments;` shows the row.
-    4. Revoke: `delete from faculty_assignments where faculty_user_id = '<faculty account id>' and student_user_id = '<student account id>';`. Access ends at once (test F16 in `rls_regression.sql`).
+    4. Revoke. This deletes the row and writes an audit row (`faculty_assignment_removed`). Access ends at once (test F16 in `rls_regression.sql`):
+       ```sql
+       select admin_remove_faculty_assignment('<faculty account id>', '<student account id>');
+       ```
 
-   Record each assignment and its reason. This writes **no** `audit_logs` row either. **UNVERIFIED:** not run on a live project. Defect D-1 below.
+   **Tested in PGlite only** (`npm run verify:sql`, checks H5–H14). Not run on a live project. **UNVERIFIED.** Defect D-1 below.
 
-   **Defects found while writing steps 9 and 10 (not fixed; no migration created in Prompt 30):**
-   - **D-1, no administrator screen.** Role changes and faculty assignments have no screen, and `set_profile_role` has no caller in `src` or `tests`. Proposed fix: a separate prompt adds an administrator-only screen that calls `set_profile_role` and an assignment function, with tests. Until then these steps are owner-only.
-   - **D-2, owner statements write no audit row.** Steps 9 and 10 bypass `set_profile_role`, so `audit_logs` (administrative actions) has no entry. Proposed fix: a future migration adds an assignment function that writes `audit_logs`, and the owner uses it instead of direct SQL.
+   **Defects found while writing steps 9 and 10:**
+   - **D-1, no administrator screen (open).** Role changes and faculty assignments have no screen in the app. `set_profile_role` has no caller in `src` or `tests`. Proposed fix: a separate prompt adds an administrator-only screen that calls `set_profile_role` and an assignment function from an administrator session, with tests. Until then, these steps are owner-only SQL.
+   - **D-2, owner statements write no audit row (resolved in PGlite).** Migration 0006 adds the helpers above, and each writes an audit row with `actor: sql-editor`. The live project still has to confirm this. Direct `update` or `insert` statements still bypass the audit, so do not use them.
 
 11. **Confirm that the app has left fail-closed mode.** Open the deployed site at `/#/signin`. The status panel must read **"Connected to Supabase"**. It must not read "Backend not configured" or "Development mode". The administrator page at `/#/admin` shows "Connected to Supabase PostgreSQL" in the same way. The labels come from `src/backend/index.ts` and `src/pages/SignIn.tsx`.
 
@@ -89,7 +92,7 @@ What this guide does: connects the deployed app to a Supabase database, so that 
 Run these on the live project, in order. Record the date and the result of each. Use test accounts only, never a real student's details.
 
 1. **Create a student.** On `/#/signin`, sign up with a test email and password. Check the profile row appears in the `profiles` table with role `STUDENT`. Expected: role `STUDENT`.
-2. **Create a faculty account.** Sign up a second test account, then make it `FACULTY` (step 10, part 1). Expected: role `FACULTY`. Confirm that no student-facing page changes for this account.
+2. **Create a faculty account.** Sign up a second test account, then make it `FACULTY` (step 10, part 1, `admin_set_profile_role`). Expected: role `FACULTY`. Confirm that no student-facing page changes for this account.
 3. **Confirm a student cannot read viva answer keys.** Signed in as the test student, run a query against `viva_questions` through the API (or the SQL Editor with `set role authenticated` and the student's JWT). Expected: `correct_answer` is refused with a permission error, and the other columns of `viva_questions` are readable. This is the behaviour migration 0005 grants (`supabase/migrations/0005_viva_answer_key_and_content_scope.sql`, section 1). **UNVERIFIED** until run on the live project.
 4. **Confirm faculty sees only assigned students.** Create one assignment (step 10, part 2) for the test faculty account and one test student. Also run `supabase/tests/rls_regression.sql` section 7 on a disposable stack, not here. As the faculty account, read the student's learning records and then an unassigned student's records. Expected: the assigned student is visible and the other is not. **UNVERIFIED.** There is no app screen for this; test it with queries only.
 5. **Confirm a student sees only their own records.** As the test student, try to read another student's learning records. Expected: none returned.
@@ -104,7 +107,6 @@ If any test fails, do not share the deployment with students. Report the failing
 - Any migration applied to a live Supabase project (including the order and the absence of errors).
 - The Supabase and Vercel interface labels in this guide (they change over time).
 - The test list above: none of it has been run against a live project.
-- Steps 9 and 10 (first administrator, faculty role and assignments): the SQL is checked against the column names and the guard functions in migrations 0003 and 0004. Not run on any database.
-- Migration 0005's viva answer-key grant (test 3) is not covered by `rls_regression.sql`. See `supabase/tests/README.md`.
-- The migration regression file `supabase/tests/rls_regression.sql` now has section 7 (V1–V13) for migration 0005. It is **written, not run**: no PostgreSQL was available. It needs a disposable local database (see `supabase/tests/README.md`).
+- Steps 9 and 10 (first administrator, faculty role and assignments, through the migration 0006 helpers): tested in PGlite only (in-memory, stub auth; `npm run verify:sql`). Not run on any live database. Whether the SQL Editor runs as the owner with no session user is **UNVERIFIED**.
+- The SQL suite (`npm run verify:sql`, `tests/sql/run-sql-tests.mjs`) runs the stub, migrations 0001–0006 and `rls_regression.sql` on an **in-memory PGlite database with a stub auth schema**: 79/79 assertions, including V1–V13 (migration 0005) and H1–H15 (migration 0006), on 2026-12-27. This is not a live Supabase project. Stub gaps found and fixed are listed in `supabase/tests/README.md`.
 - The repository has no server-side functions (`supabase/functions/` does not exist). Migration 0005 mentions "server-side scoring" for the service role. No such code exists in this repository.

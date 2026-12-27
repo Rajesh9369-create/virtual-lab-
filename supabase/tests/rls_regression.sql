@@ -456,4 +456,114 @@ select pg_temp.expect('V13 student A CANNOT read student B experiment_attempts',
     $q$select 1 from experiment_attempts where user_id = '22222222-2222-2222-2222-222222222222'$q$)));
 
 
+-- ---------------------------------------------------------------------
+-- 8. Migration 0006: audited admin helpers (owner only, audit rows).
+--    Added 2026-12-27 (Prompt 31 Part D). Runs after section 7, so the
+--    role changes below cannot affect earlier checks.
+--    Ids: A = 1111…, B = 2222…, F = 3333… (FACULTY), C = 4444… (ADMIN).
+-- ---------------------------------------------------------------------
+
+-- Clear any user session left by try_as(), so the owner calls below run with no JWT.
+select set_config('request.jwt.claim.sub', '', true);
+
+do $$
+begin
+  perform admin_set_profile_role('22222222-2222-2222-2222-222222222222', 'FACULTY');
+  perform pg_temp.expect('H1 database owner sets a role with admin_set_profile_role (no session)',
+    (select role = 'FACULTY' from profiles where user_id = '22222222-2222-2222-2222-222222222222'));
+end $$;
+
+select pg_temp.expect('H2 the role change writes an audit row (actor sql-editor, old and new values)',
+  (select count(*) >= 1 from audit_logs
+    where action = 'profile_role_changed' and entity_id = '22222222-2222-2222-2222-222222222222'
+      and details ->> 'actor' = 'sql-editor' and details ->> 'to' = 'FACULTY'
+      and details ? 'from'));
+
+select pg_temp.expect('H3 a student CANNOT call admin_set_profile_role for self',
+  (select not ok and state = '42501' from pg_temp.try_as('authenticated', '11111111-1111-1111-1111-111111111111',
+    $q$select admin_set_profile_role('11111111-1111-1111-1111-111111111111', 'ADMIN')$q$)));
+
+select pg_temp.expect('H4 an administrator session CANNOT call admin_set_profile_role (owner only)',
+  (select not ok and state = '42501' from pg_temp.try_as('authenticated', '44444444-4444-4444-4444-444444444444',
+    $q$select admin_set_profile_role('11111111-1111-1111-1111-111111111111', 'ADMIN')$q$)));
+
+select pg_temp.expect('H5 anonymous caller CANNOT call admin_assign_faculty',
+  (select not ok and state = '42501' from pg_temp.try_as('anon', null,
+    $q$select admin_assign_faculty('33333333-3333-3333-3333-333333333333', '11111111-1111-1111-1111-111111111111')$q$)));
+
+select pg_temp.expect('H6 faculty CANNOT call admin_assign_faculty to assign a student to self',
+  (select not ok and state = '42501' from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select admin_assign_faculty('33333333-3333-3333-3333-333333333333', '11111111-1111-1111-1111-111111111111')$q$)));
+
+select pg_temp.expect('H7 a student CANNOT escalate own role by direct update (guard, 0003)',
+  (select not ok and state = '42501' from pg_temp.try_as('authenticated', '11111111-1111-1111-1111-111111111111',
+    $q$update profiles set role = 'ADMIN' where user_id = '11111111-1111-1111-1111-111111111111'$q$)));
+
+select pg_temp.expect('H15 service_role CANNOT call admin_set_profile_role (owner only)',
+  (select not ok and state = '42501' from pg_temp.try_as('service_role', null,
+    $q$select admin_set_profile_role('11111111-1111-1111-1111-111111111111', 'ADMIN')$q$)));
+
+do $$
+begin
+  perform admin_assign_faculty('33333333-3333-3333-3333-333333333333', '11111111-1111-1111-1111-111111111111');
+  perform pg_temp.expect('H8 database owner creates a faculty assignment with the helper',
+    (select count(*) = 1 from faculty_assignments
+      where faculty_user_id = '33333333-3333-3333-3333-333333333333'
+        and student_user_id = '11111111-1111-1111-1111-111111111111'));
+end $$;
+
+select pg_temp.expect('H9 the assignment writes an audit row (actor sql-editor)',
+  (select count(*) >= 1 from audit_logs
+    where action = 'faculty_assignment_created'
+      and entity_id = '33333333-3333-3333-3333-333333333333:11111111-1111-1111-1111-111111111111'
+      and details ->> 'actor' = 'sql-editor'));
+
+do $$
+declare rejected boolean := false;
+begin
+  begin
+    perform admin_assign_faculty('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222');
+  exception when others then
+    rejected := true;
+  end;
+  perform pg_temp.expect('H10 the helper refuses an assignee who is not FACULTY (guard, 0004)', rejected);
+end $$;
+
+do $$
+begin
+  perform admin_remove_faculty_assignment('33333333-3333-3333-3333-333333333333', '11111111-1111-1111-1111-111111111111');
+  perform pg_temp.expect('H11 database owner removes a faculty assignment with the helper',
+    (select count(*) = 0 from faculty_assignments
+      where faculty_user_id = '33333333-3333-3333-3333-333333333333'
+        and student_user_id = '11111111-1111-1111-1111-111111111111'));
+end $$;
+
+select pg_temp.expect('H12 the removal writes an audit row (actor sql-editor)',
+  (select count(*) >= 1 from audit_logs
+    where action = 'faculty_assignment_removed'
+      and entity_id = '33333333-3333-3333-3333-333333333333:11111111-1111-1111-1111-111111111111'
+      and details ->> 'actor' = 'sql-editor'));
+
+do $$
+declare rejected boolean := false;
+begin
+  begin
+    perform admin_remove_faculty_assignment('33333333-3333-3333-3333-333333333333', '11111111-1111-1111-1111-111111111111');
+  exception when others then
+    rejected := true;
+  end;
+  perform pg_temp.expect('H13 removing an assignment that does not exist is refused', rejected);
+end $$;
+
+do $$
+declare rejected boolean := false;
+begin
+  begin
+    perform admin_set_profile_role('99999999-9999-9999-9999-999999999999', 'STUDENT');
+  exception when others then
+    rejected := true;
+  end;
+  perform pg_temp.expect('H14 setting the role of an unknown user is refused', rejected);
+end $$;
+
 rollback;
