@@ -291,11 +291,17 @@ function SubjectPage({ routeCode }: { routeCode: string }) {
         <h2 id="bp-experiments" className="text-xl font-semibold text-ink">
           Experiments
         </h2>
-        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-smoke">
-          No experiment is linked to this B.Pharm course. The verified practical
-          experiment list for {subject.code} has not been recorded, so Pharm.D
-          demonstrations are not reused here.
-        </p>
+        {isPractical ? (
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-smoke">
+            Experiment list pending verification.
+          </p>
+        ) : (
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-smoke">
+            No experiment is linked to this B.Pharm course. The verified practical
+            experiment list for {subject.code} has not been recorded, so Pharm.D
+            demonstrations are not reused here.
+          </p>
+        )}
       </section>
 
       <section aria-labelledby="bp-source" className="mt-12 border-t border-clay pt-8">
