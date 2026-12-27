@@ -71,9 +71,9 @@ Definitions use the repo's own wording. The full register, with evidence and dat
 | F-16 | Year 6 (Pharm.D) has no content | Open | `src/data/curriculum.ts` `year-06`: `subjects: []`, `experiences: []` |
 | F-17 | No automated checks on push | Partly | `.github/workflows/ci.yml` present; not observed running on GitHub |
 | F-18 | CSP cannot enforce frame-ancestors | Partly | `vercel.json` sends `X-Frame-Options: DENY` and `frame-ancestors 'none'`; `tests/security/frame-headers.test.mjs`. Deployed headers not observed |
-| F-19 | Single large inline bundle | Open (report only) | `dist/index.html` 4,300,183 bytes raw, 2,635,381 gzip (`docs/audits/2026-12-27-prompt25-status.md`) |
-| F-20 | Commits not backed up on GitHub | Closed for this branch | Pushed: remote = `1b4e008` (2026-12-27) |
-| F-21 | No faculty sign-off before content is marked verified | Open | `src/backend/supabaseAdapter.ts` `setContentStatus` (status field only, no sign-off record) |
+| F-19 | Single large inline bundle | Open (report only) | `dist/index.html`: 4,300,183 bytes raw and 2,635,381 gzip in the prompt-25 measurement (`docs/audits/2026-12-27-prompt25-status.md`); 4,311,623 raw and 2,650,126 gzip on the 2026-12-27 dist before the final build |
+| F-20 | Commits not backed up on GitHub | Partly | Pushed to remote at `1b4e008` (2026-12-27). Later local commits (`b28fc05`, `32c0464`, `6dfb06c`) are not pushed |
+| F-21 | No faculty sign-off workflow before content is marked verified | Open | `src/backend/supabaseAdapter.ts` `setContentStatus` (status field only, no sign-off record) |
 | F-22 | Viva answer flags readable in shipped page source | Open | `dist/index.html` contains `correct:!0` flags (66). Migration `0005` limits database reads only, not the client bundle (`996c876`) |
 | F-23 | Touch targets | Partly | 76 → 9 at 390 px; the 9 are hidden "Skip to content" links. Progress at 390: nothing under 44 px except the skip link (`tests/kit/revision.mjs`, 2026-12-27) |
 | F-24 | Teach Back (text v1 built; voice not built) | Partly | Commit `fc5f29a`; `tests/kit/teach-back.mjs` 7/7 |
