@@ -13,7 +13,9 @@ if (!existsSync(esbuild)) {
   process.exit(1);
 }
 const dir = mkdtempSync(join(tmpdir(), "framework-tests-"));
-for (const suite of ["validator", "beer-lambert"]) {
+const only = process.argv[2];
+const suites = only ? [only] : ["validator", "beer-lambert"];
+for (const suite of suites) {
   const out = join(dir, `${suite}.mjs`);
   execFileSync(
     esbuild,
