@@ -1377,7 +1377,13 @@ export default function ExperimentShell({
           (titration ? (
             <TitrationInterpret result={titrationResult} />
           ) : immersiveLab ? (
-            <LabInterpret experiment={experiment} theme={theme} />
+            <LabInterpret
+              experiment={experiment}
+              theme={theme}
+              hasEnteredValues={experiment.calculations.some((def) =>
+                def.inputs.some((input) => (calcValues[input.id] ?? "").trim() !== "")
+              )}
+            />
           ) : (
             <StageInterpret />
           ))}

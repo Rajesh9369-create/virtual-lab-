@@ -263,9 +263,12 @@ export function LabCalculate({
 export function LabInterpret({
   experiment,
   theme,
+  hasEnteredValues,
 }: {
   experiment: Experiment;
   theme: ExperimentTheme;
+  /** True only when the student has entered values on the Calculate stage. */
+  hasEnteredValues: boolean;
 }) {
   return (
     <div className="animate-swap">
@@ -290,8 +293,9 @@ export function LabInterpret({
           className="mt-3 max-w-2xl text-sm leading-relaxed"
           style={{ color: theme.panel.muted }}
         >
-          The recorded values and the calculated result follow directly from
-          that relation.
+          {hasEnteredValues
+            ? "The recorded values and the calculated result follow directly from that relation."
+            : "No values have been entered on Calculate, so there is no result to read here."}
         </p>
       </div>
 
