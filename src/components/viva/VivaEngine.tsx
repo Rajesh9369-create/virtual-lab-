@@ -35,6 +35,8 @@ type Props = {
    *  parent saves COMPLETE runs (once per runId) and may keep INCOMPLETE ones
    *  as in-progress evidence. A retake arrives with a new runId. */
   onRun?: (run: { runId: string; score: VivaScore }) => void;
+  /** Optional note under the completion line (used only by Beer–Lambert). */
+  labelNote?: string;
   /** True for a practical experiment whose current attempt is not creditable.
    *  A complete viva is then NOT recorded as an assessment; the completion
    *  screen must say so rather than claim it was recorded. */
@@ -54,6 +56,7 @@ export default function VivaEngine({
   onReview,
   practicalNotCredited = false,
   onRun,
+  labelNote,
 }: Props) {
   const [viva, dispatch] = useReducer(
     (s, a) => vivaReducer(s, a, bank),
@@ -345,6 +348,11 @@ export default function VivaEngine({
                     ? "Not counted toward completion: this attempt's measurement and calculation are not both validated yet. Repeat the practical and take the viva again. Nothing has been recorded as a completed assessment."
                     : "Recorded on this device as a completed assessment. A retake is saved as a separate attempt and does not change your first-attempt answers."}
               </p>
+              {labelNote ? (
+                <p className="mt-2 text-[10.5px] leading-relaxed" style={{ color: theme.panel.dim }} data-bl-mastery-label>
+                  {labelNote}
+                </p>
+              ) : null}
             </div>
           </div>
         </div>
