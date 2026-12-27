@@ -187,7 +187,8 @@ export function TitrationInterpret({
 /* ---------------------------------------------------------------- RESULT */
 
 const CHECK_TEXT: Record<TitrationAssessmentCode, string> = {
-  incomplete: "Complete the calculation to check it against your readings.",
+  incomplete:
+    "Complete the calculation to check it against your readings. If the working inputs are empty, press \"Insert recorded values\" on the Calculate step, or enter your values there, then check again.",
   "invalid-input":
     "Some working values are empty or not valid. Press \"Insert recorded values\" on the Calculate step, or enter your values there, then check again. Values must be positive numbers.",
   correct:
