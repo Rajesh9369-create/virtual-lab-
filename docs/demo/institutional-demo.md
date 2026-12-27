@@ -49,7 +49,7 @@ Notes for the presenter:
 
 ## 3. Audit status, F-01 to F-24 (dated 2026-12-27)
 
-Definitions use the repo's own wording. The full register, with evidence and dates for every row, is in [`docs/audits/findings-register.md`](../audits/findings-register.md). The rows below match it. Status key: **Closed** = verified by a committed test or a recorded live check; **Partly** = partly done or not observed on the target; **Open** = not done.
+Definitions use the repo's own wording. The full register, with evidence and dates for every row, is in [`docs/audits/findings-register.md`](../audits/findings-register.md). The 2026-12-27 experiment audit (how many of the 12 available labs work end to end with real input) is in [`docs/audits/final-experiment-audit.md`](../audits/final-experiment-audit.md). The rows below match it. Status key: **Closed** = verified by a committed test or a recorded live check; **Partly** = partly done or not observed on the target; **Open** = not done.
 
 | ID | Definition (repo wording) | Status (2026-12-27) | Evidence |
 |---|---|---|---|
