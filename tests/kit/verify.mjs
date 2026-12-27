@@ -22,6 +22,10 @@ function run(cmd, args) {
   return { status: r.status ?? 1, output: (r.stdout || "") + (r.stderr || "") };
 }
 const summarize = (output) => {
+  // A suite with a headline total (the SQL suite: "assertions: 79/79 passed") is counted once.
+  // Its per-group lines (e.g. the 0005 V-checks) are subsets of that total and must not be added.
+  const headline = output.match(/^assertions: (\d+)\/(\d+) passed/m);
+  if (headline) return `${headline[1]}/${headline[2]} passed`;
   const counts = [...output.matchAll(/(\d+)\/(\d+) passed/g)];
   if (counts.length) {
     const p = counts.reduce((a, m) => a + Number(m[1]), 0);
