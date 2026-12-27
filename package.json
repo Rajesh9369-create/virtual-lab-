@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "verify": "node tests/kit/verify.mjs",
     "verify:browser": "node tests/kit/verify-browser.mjs",
-    "verify:smoke": "node tests/kit/smoke-five-labs.mjs && node tests/kit/interpret-wording.mjs",
+    "verify:smoke": "node tests/kit/smoke-five-labs.mjs && node tests/kit/interpret-wording.mjs && node tests/kit/homepage-cards.mjs",
     "verify:sql": "node tests/sql/run-sql-tests.mjs"
   },
   "dependencies": {

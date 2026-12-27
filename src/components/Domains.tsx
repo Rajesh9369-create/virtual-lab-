@@ -2,6 +2,21 @@ import SectionHeader from "./SectionHeader";
 import StatusTag from "./StatusTag";
 import Reveal from "./Reveal";
 import { DOMAIN_VISUALS } from "../data/visuals";
+import { PUBLIC_LIBRARY } from "../data/experiments";
+
+/** Disciplines with at least one AVAILABLE public lab (planned-only ones excluded). */
+const DOMAINS_WITH_LAB = new Set(
+  PUBLIC_LIBRARY.filter((e) => e.status === "AVAILABLE").map((e) => e.domain)
+);
+
+/**
+ * A discipline with an available public lab opens the library filtered to it;
+ * a discipline with none opens the library unfiltered.
+ */
+const libraryHref = (name: string) =>
+  DOMAINS_WITH_LAB.has(name)
+    ? `#/lab?domain=${encodeURIComponent(name)}`
+    : "#/lab";
 
 const DOMAINS: { name: string; line: string }[] = [
   {
@@ -49,6 +64,11 @@ export default function Domains() {
             return (
               <Reveal key={domain.name} delay={(i % 3) * 80}>
                 <article className="group overflow-hidden rounded-[24px] border border-clay bg-bone transition-colors duration-300 hover:border-ink/20">
+                  <a
+                    href={libraryHref(domain.name)}
+                    aria-label={`${domain.name}: open the library`}
+                    className="domain-card-link block"
+                  >
                   <span className="relative block aspect-[4/5] overflow-hidden">
                     <img
                       src={visual.src}
@@ -75,6 +95,7 @@ export default function Domains() {
                       <StatusTag label="In development" />
                     </span>
                   </span>
+                  </a>
                 </article>
               </Reveal>
             );

@@ -17,3 +17,5 @@ PK and Dose-response at 390 px, Pharm.D route. Skips Calculate and checks that I
 ## SQL suite (`npm run verify:sql`, in `verify`)
 
 Not a browser scenario: `tests/sql/run-sql-tests.mjs` runs the stub auth schema, migrations 0001–0006 and `supabase/tests/rls_regression.sql` on an in-memory PGlite database, and reports each assertion. Prompt 31 Part B. See `supabase/tests/README.md`.
+
+`homepage-cards.mjs` (Prompt 32, Part B, chained in `npm run verify:smoke`): the nine homepage discipline cards at 390 px. Each card, by mouse click and by keyboard Enter, reaches its library route (filtered to the discipline when it has an AVAILABLE public lab, otherwise the unfiltered library). Back returns to the homepage. Checks console and page errors (ignoring the known Google Fonts block), the Tab order, the 44 px link size, the focus ring and overflow at 390. `--snapshot <file>` writes computed styles and rects for before-and-after comparison, with no assertions.

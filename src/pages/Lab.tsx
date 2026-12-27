@@ -155,9 +155,16 @@ const CATEGORY_LABEL: Record<string, string> = {
   SIMULATION: "Simulations",
 };
 
+/** Reads `?domain=` from a `#/lab` route; anything not a public subject falls back to All. */
+function domainFromHash(hash: string): string {
+  const query = hash.split("?")[1] ?? "";
+  const requested = new URLSearchParams(query).get("domain");
+  return requested && PUBLIC_LIBRARY_DOMAINS.includes(requested) ? requested : "All";
+}
+
 export default function Lab() {
   const [category, setCategory] = useState<string>("All");
-  const [domain, setDomain] = useState<string>("All");
+  const [domain, setDomain] = useState<string>(() => domainFromHash(window.location.hash));
   const [type, setType] = useState<string>("All");
 
   const types = useMemo(
