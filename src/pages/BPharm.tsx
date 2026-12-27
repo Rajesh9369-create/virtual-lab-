@@ -30,6 +30,9 @@ const CARD =
 
 type Crumb = { label: string; href?: string };
 
+/** Shown on every B.Pharm page that presents the 2016-17 scheme. */
+const EDITION_LINE = "Edition: 2016-17 scheme. Applicability to current admission batches not confirmed.";
+
 function Breadcrumb({ items }: { items: Crumb[] }) {
   return (
     <nav aria-label="Breadcrumb" className="mb-8">
@@ -75,7 +78,8 @@ function StatusNote() {
       Semester structure and credits are taken from the PCI B.Pharm scheme
       implemented from 2016-17. The 2026 NEP 2020 syllabus could not be
       accessed, so its applicability is pending. Practical experiment lists are
-      not yet verified, and no experiment is linked to a B.Pharm course.
+      not yet verified, and no experiment is linked to a B.Pharm course.{" "}
+      {EDITION_LINE}
     </p>
   );
 }
@@ -119,7 +123,7 @@ function YearPage({ number }: { number: number }) {
       <Hero
         eyebrow={`Year ${String(year.number).padStart(2, "0")} · B.Pharm`}
         title={year.label}
-        copy="Choose a semester to see its courses."
+        copy={`Choose a semester to see its courses. ${EDITION_LINE}`}
       />
       <ProgrammeSwitch current="bpharm" />
       <div className="mt-12 grid gap-4 sm:grid-cols-2">
@@ -156,7 +160,7 @@ function SemesterPage({ year, semester }: { year: number; semester: number }) {
       <Hero
         eyebrow={`${yearRecord.label} · Semester ${ROMAN[semester]}`}
         title={`Semester ${ROMAN[semester]}`}
-        copy={`${subjects.length} courses. Credits as printed in the source: ${BPHARM_SEMESTER_CREDITS[semester]}.`}
+        copy={`${subjects.length} courses. Credits as printed in the source: ${BPHARM_SEMESTER_CREDITS[semester]}. ${EDITION_LINE}`}
       />
       {discrepancy && (
         <p className="mb-6 max-w-2xl border-l-2 border-ember pl-5 text-xs leading-relaxed text-smoke">
@@ -228,7 +232,7 @@ function SubjectPage({ routeCode }: { routeCode: string }) {
       <Hero
         eyebrow={`${subject.code} · ${KIND_LABEL[subject.kind]}`}
         title={subject.name}
-        copy={`Semester ${ROMAN[subject.semester]} of the B.Pharm programme.`}
+        copy={`Semester ${ROMAN[subject.semester]} of the B.Pharm programme. ${EDITION_LINE}`}
       />
       {env && (
         <div className="mb-10">
