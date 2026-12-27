@@ -13,6 +13,7 @@ import {
   PK_EXPERIMENT,
   DILUTION_EXPERIMENT,
 } from "./experiments";
+import { BEER_LAMBERT_DEFINITION } from "./beerLambert";
 import {
   DOSE_RESPONSE_SIMULATION,
   PK_DYNAMICS_SIMULATION,
@@ -658,6 +659,10 @@ export const VIVA_BANKS: Record<string, VivaBank> = {
   [DILUTION_EXPERIMENT.id]: {
     experimentId: DILUTION_EXPERIMENT.id,
     questions: DILUTION,
+  },
+  [BEER_LAMBERT_DEFINITION.id]: {
+    experimentId: BEER_LAMBERT_DEFINITION.id,
+    questions: BEER_LAMBERT_DEFINITION.viva.map((v) => v.question),
   },
   [DOSE_RESPONSE_SIMULATION.id]: {
     experimentId: DOSE_RESPONSE_SIMULATION.id,

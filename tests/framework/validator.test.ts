@@ -106,6 +106,7 @@ test("a missing presentation entry is rejected", () => {
 
 test("a record that is not available cannot be listed", () => {
   const d = clone();
+  d.status = "IN_DEVELOPMENT";
   const registry = { [d.presentationId]: { kind: "educational-simulation" as const, visibility: "listed" as const } };
   assert.ok(codes(d, registry).includes("LISTED_BEFORE_AVAILABLE"));
 });

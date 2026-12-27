@@ -18,6 +18,37 @@ import {
 import { beerLambertEvidence, isPracticalExperiment, practicalEvidenceAllows } from "../../src/progress/practical.ts";
 import { EXPERIMENTS, PUBLIC_LIBRARY, findExperiment } from "../../src/data/experiments.ts";
 import { BEER_LAMBERT_DEFINITION } from "../../src/data/beerLambert.ts";
+import {
+  BL_STANDARD_OBS,
+  BL_UNKNOWN_OBS,
+  beerLambertActions,
+  beerLambertBlockReason,
+  beerLambertLearnerRecord,
+} from "../../src/engine/beerLambertLab.ts";
+import type { SimulationState } from "../../src/engine/simulation.ts";
+import type { Interaction } from "../../src/engine/types.ts";
+
+/* Minimal simulation state for the pure interaction rules. */
+function blState(over: Partial<SimulationState> = {}): SimulationState {
+  return {
+    running: false,
+    completedActions: [],
+    flags: {},
+    values: {},
+    observations: [],
+    ...over,
+  } as unknown as SimulationState;
+}
+const act = (id: string, targetId = "x"): Interaction =>
+  ({ id, type: "press", targetId, label: id }) as unknown as Interaction;
+const allSelected = [
+  "int-bl-pick-spectrophotometer",
+  "int-bl-pick-cuvette",
+  "int-bl-pick-standards",
+  "int-bl-pick-blank",
+  "int-bl-pick-unknown",
+];
+
 import { validateDefinition } from "../../src/engine/framework/validate.ts";
 import { PRESENTATION } from "../../src/data/presentation.ts";
 import { scoreViva } from "../../src/engine/viva.ts";
@@ -108,12 +139,12 @@ test("no credit without a conceptual choice", () => {
   assert.equal(credit(rec).creditable, false);
 });
 
-test("the experiment is a practical-gated record but is not in the Lab list", () => {
+test("the experiment is a practical-gated record, listed in the Lab library only", () => {
   assert.equal(isPracticalExperiment(BEER_LAMBERT_EXPERIMENT_ID), true);
-  assert.equal(EXPERIMENTS.some((e) => e.id === BEER_LAMBERT_EXPERIMENT_ID), false);
-  assert.equal(PUBLIC_LIBRARY.some((e) => e.id === BEER_LAMBERT_EXPERIMENT_ID), false);
-  assert.equal(findExperiment("beer-lambert-calibration"), undefined);
-  assert.equal(PRESENTATION[BEER_LAMBERT_EXPERIMENT_ID].visibility, "development");
+  assert.equal(EXPERIMENTS.some((e) => e.id === BEER_LAMBERT_EXPERIMENT_ID), true);
+  assert.equal(PUBLIC_LIBRARY.some((e) => e.experiment?.id === BEER_LAMBERT_EXPERIMENT_ID), true);
+  assert.equal(findExperiment("beer-lambert-calibration")?.id, BEER_LAMBERT_EXPERIMENT_ID);
+  assert.equal(PRESENTATION[BEER_LAMBERT_EXPERIMENT_ID].visibility, "listed");
 });
 
 test("the definition is valid and keeps general-lab scope with no course link", () => {
@@ -142,6 +173,55 @@ test("viva scoring uses the existing engine; the correct conceptual option is th
   assert.ok(scoreViva(bank, answers) !== undefined);
   const concept = bank.questions.find((x) => x.id === "viv-bl-concept")!;
   assert.equal(concept.options!.find((o) => o.correct)!.id, BL_CONCEPT_CORRECT);
+});
+
+
+
+test("a read is blocked until the bench is selected", () => {
+  const reason = beerLambertBlockReason(act("int-bl-read-0"), blState(), BEER_LAMBERT_DEFINITION);
+  assert.ok(reason && reason.includes("Complete"));
+  assert.deepEqual(beerLambertActions(act("int-bl-read-0"), blState(), BEER_LAMBERT_DEFINITION), []);
+});
+
+test("no action can run while the instrument is animating", () => {
+  const busy = blState({ running: true, completedActions: allSelected });
+  assert.ok(beerLambertBlockReason(act("int-bl-blank"), busy, BEER_LAMBERT_DEFINITION));
+  assert.deepEqual(beerLambertActions(act("int-bl-read-0"), busy, BEER_LAMBERT_DEFINITION), []);
+});
+
+test("a reading taken without zeroing carries the blank-first measurement error", () => {
+  const ready = blState({ completedActions: allSelected });
+  const acts = beerLambertActions(act("int-bl-read-0"), ready, BEER_LAMBERT_DEFINITION);
+  const flag = acts.find((a) => a.type === "SET_VALUE") as { value: number };
+  assert.equal(flag.value, 0, "first reading before zeroing is recorded as not blanked");
+  const rec = beerLambertLearnerRecord(
+    blState({ values: { "bl-blank-before-read": 0 } }),
+    { slope: "", unknown: "", concept: null }
+  );
+  assert.equal(rec.blankBeforeReading, false);
+  assert.equal(checkMeasurement(rec).validated, false);
+});
+
+test("the learner record is built only from observations actually recorded", () => {
+  const rec = beerLambertLearnerRecord(blState(), { slope: "0.046", unknown: "5.6", concept: BL_CONCEPT_CORRECT });
+  assert.deepEqual(rec.standards, []);
+  assert.equal(rec.unknownAbsorbance, null);
+  assert.equal(checkArithmetic(rec).validated, false);
+});
+
+test("the learner record uses the readings the engine recorded", () => {
+  const readings = simulateReadings(true);
+  const observations = [
+    ...readings.standards.map((s, i) => ({ id: BL_STANDARD_OBS(i), value: s.absorbance })),
+    { id: BL_UNKNOWN_OBS, value: readings.unknownAbsorbance },
+  ] as unknown as SimulationState["observations"];
+  const rec = beerLambertLearnerRecord(
+    blState({ observations, values: { "bl-blank-before-read": 1 } }),
+    { slope: "", unknown: "", concept: null }
+  );
+  assert.equal(rec.standards.length, BL_SIM.standardsMgPerL.length);
+  assert.equal(rec.unknownAbsorbance, readings.unknownAbsorbance);
+  assert.equal(rec.blankBeforeReading, true);
 });
 
 runAll();

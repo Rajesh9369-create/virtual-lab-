@@ -2,15 +2,20 @@
  * BEER–LAMBERT CALIBRATION — declarative definition (data only)
  * --------------------------------------------------------------
  * NON_IP_EDUCATIONAL educational calibration. Lab library only. Not linked to
- * any B.Pharm or Pharm.D course. Not a prescribed practical. No screen exists yet
- * (Prompt 24C), so the presentation entry is "development" and the experiment is
- * NOT in EXPERIMENTS, LIBRARY or PUBLIC_LIBRARY.
+ * any B.Pharm or Pharm.D course. Not a prescribed practical.
  *
  * Sources: only the two pages recorded in docs/references/beer-lambert-sources.md.
  */
 import type { ExperimentDefinition } from "../engine/framework/types";
 import { BEER_LAMBERT_EXPERIMENT_ID } from "../engine/beerLambert";
 import type { VivaQuestion } from "../engine/viva";
+import type { Experiment, ObservationDef } from "../engine/types";
+import { BL_STEP_INTERACTIONS, BL_UNKNOWN_OBS, BL_STANDARD_OBS } from "../engine/beerLambertLab";
+import { BL_SIM } from "../engine/beerLambert";
+
+/** Non-curriculum subject id. It must never match a Pharm.D or B.Pharm subject, so the
+ *  experiment cannot appear on a course page or count toward curriculum progress. */
+export const BEER_LAMBERT_SUBJECT_ID = "general-laboratory";
 
 export const BL_SOURCE_LT_BEER =
   "https://chem.libretexts.org/Bookshelves/Analytical_Chemistry/Instrumental_Analysis_(LibreTexts)/13:_Introduction_to_Ultraviolet_Visible_Absorption_Spectrometry/13.02:_Beer's_Law";
@@ -155,7 +160,7 @@ const VIVA: { question: VivaQuestion; sourceIds: string[] }[] = [
 export const BEER_LAMBERT_DEFINITION: ExperimentDefinition = {
   id: BEER_LAMBERT_EXPERIMENT_ID,
   title: "Beer–Lambert calibration",
-  status: "IN_DEVELOPMENT",
+  status: "AVAILABLE",
   source: {
     status: "NON_IP_EDUCATIONAL",
     note: "Educational calibration model. Not a prescribed practical, not linked to any course, not an official procedure. Path length and concentrations are simulation parameters.",
@@ -272,4 +277,142 @@ export const BEER_LAMBERT_DEFINITION: ExperimentDefinition = {
       status: "ACADEMIC_REFERENCE",
     },
   ],
+};
+
+/* ------------------------------------------------------------------ *
+ * Laboratory record (Lab library only). Ids match BEER_LAMBERT_DEFINITION.
+ * ------------------------------------------------------------------ */
+
+const bench = (
+  id: string,
+  name: string,
+  kind: "apparatus" | "material",
+  note: string,
+  shape: "vial" | "bottle" | "beaker" | "stand" | "tray"
+) => ({ id, name, kind, note, shape, required: true as const });
+
+export const BEER_LAMBERT_EXPERIMENT: Experiment = {
+  id: BEER_LAMBERT_EXPERIMENT_ID,
+  slug: "beer-lambert-calibration",
+  title: "Beer–Lambert Calibration",
+  domain: "Pharmaceutical Analysis",
+  subjectId: BEER_LAMBERT_SUBJECT_ID,
+  yearNumber: 0,
+  objective:
+    "Build an absorbance–concentration calibration line from standards, then use it to find an unknown.",
+  concept:
+    "Over the range where Beer's law holds, absorbance is proportional to concentration (A = εbC). A least-squares line through the standards gives the unknown.",
+  status: "AVAILABLE",
+  type: "INSTRUMENT_SIMULATION",
+  category: "SIMULATION",
+  shortDescription: "Build a calibration line from standards, then find an unknown from it.",
+  interactionLabel: "Calibration + calculation",
+  themeId: "analytical-lab",
+  source: {
+    status: "NON_IP_EDUCATIONAL",
+    note: "Educational calibration model. Not a prescribed practical, not linked to any course, not an official procedure. Path length, concentrations and noise are simulation parameters.",
+  },
+  simulation: { kind: "beerLambert" },
+  apparatus: [
+    bench("app-spectrophotometer", "Spectrophotometer", "apparatus", "Reads absorbance (simulation)", "stand"),
+    bench("app-cuvette", "Cuvette", "apparatus", "Simulation path length 1.00 cm", "beaker"),
+    bench("app-tray", "Sample tray", "apparatus", "Holds the solutions", "tray"),
+  ],
+  materials: [
+    bench("mat-standards", "Standard solutions", "material", "Known concentrations, mg/L (simulation)", "vial"),
+    bench("mat-blank", "Blank (solvent)", "material", "Used to zero the instrument", "bottle"),
+    bench("mat-unknown", "Unknown sample", "material", "Concentration hidden until you calculate", "vial"),
+  ],
+  steps: [
+    {
+      id: "bl-select",
+      index: 0,
+      phase: "prepare",
+      title: "Select the apparatus",
+      instruction: "Select the spectrophotometer, cuvette, standards, blank and unknown.",
+      why: "Each item is needed for one part of the calibration.",
+      interactions: BL_STEP_INTERACTIONS["bl-select"].map((id, i) => ({
+        id,
+        type: "select" as const,
+        targetId: [
+          "app-spectrophotometer",
+          "app-cuvette",
+          "mat-standards",
+          "mat-blank",
+          "mat-unknown",
+        ][i],
+        label: ["Select the spectrophotometer", "Select the cuvette", "Select the standards", "Select the blank", "Select the unknown"][i],
+      })),
+      status: "AVAILABLE",
+    },
+    {
+      id: "bl-blank",
+      index: 1,
+      phase: "prepare",
+      title: "Blank the instrument",
+      instruction: "Place the blank in the cuvette and zero the instrument on it.",
+      why: "A reading taken before blanking includes a background offset. The measurement check looks at this.",
+      interactions: [
+        {
+          id: "int-bl-blank",
+          type: "press",
+          targetId: "app-spectrophotometer",
+          label: "Zero on the blank",
+        },
+      ],
+      status: "AVAILABLE",
+    },
+    {
+      id: "bl-read-standards",
+      index: 2,
+      phase: "perform",
+      title: "Read the standards",
+      instruction: "Read the absorbance of each standard, one at a time.",
+      interactions: BL_STEP_INTERACTIONS["bl-read-standards"].map((id, i) => ({
+        id,
+        type: "press" as const,
+        targetId: "mat-standards",
+        label: `Read standard ${BL_SIM.standardsMgPerL[i]} mg/L`,
+      })),
+      status: "AVAILABLE",
+    },
+    {
+      id: "bl-read-unknown",
+      index: 3,
+      phase: "perform",
+      title: "Read the unknown",
+      instruction: "Read the absorbance of the unknown sample.",
+      interactions: [
+        {
+          id: "int-bl-read-unknown",
+          type: "press",
+          targetId: "mat-unknown",
+          label: "Read the unknown",
+        },
+      ],
+      status: "AVAILABLE",
+    },
+  ],
+  observations: [
+    ...BL_SIM.standardsMgPerL.map(
+      (c, i): ObservationDef => ({
+        id: BL_STANDARD_OBS(i),
+        label: `Standard ${c} mg/L`,
+        kind: "quantitative",
+        unit: "AU",
+        status: "AVAILABLE",
+      })
+    ),
+    { id: BL_UNKNOWN_OBS, label: "Unknown sample", kind: "quantitative", unit: "AU", status: "AVAILABLE" },
+  ],
+  calculations: [],
+  result: { id: "res-beer-lambert", status: "AVAILABLE" },
+  references: [],
+  assessment: {
+    id: "assess-beer-lambert",
+    items: [],
+    status: "AVAILABLE",
+    note: "Mastery for this experiment is decided by its viva.",
+  },
+  visuals: [],
 };

@@ -30,6 +30,7 @@ import {
   MEDICATION_REVIEW_EXPERIMENT,
 } from "./clinicalActivities";
 import type { Experiment } from "../engine/types";
+import { BEER_LAMBERT_EXPERIMENT } from "./beerLambert";
 
 const vReq = (note?: string): SourceMeta => ({
   status: "VERIFICATION_REQUIRED",
@@ -915,6 +916,17 @@ export const LIBRARY: LibraryEntry[] = [
     visual: DOMAIN_VISUALS["Pharmaceutics"],
   },
   {
+    slug: BEER_LAMBERT_EXPERIMENT.slug,
+    title: BEER_LAMBERT_EXPERIMENT.title,
+    domain: BEER_LAMBERT_EXPERIMENT.domain,
+    type: BEER_LAMBERT_EXPERIMENT.type,
+    shortDescription: BEER_LAMBERT_EXPERIMENT.shortDescription,
+    interactionLabel: BEER_LAMBERT_EXPERIMENT.interactionLabel,
+    status: BEER_LAMBERT_EXPERIMENT.status,
+    experiment: BEER_LAMBERT_EXPERIMENT,
+    visual: DOMAIN_VISUALS["Pharmaceutical Analysis"],
+  },
+  {
     slug: DOSE_RESPONSE_SIMULATION.slug,
     title: DOSE_RESPONSE_SIMULATION.title,
     domain: DOSE_RESPONSE_SIMULATION.domain,
@@ -1055,6 +1067,7 @@ export const EXPERIMENTS: Experiment[] = [
   PK_EXPERIMENT,
   DILUTION_EXPERIMENT,
   FRAMEWORK_EXPERIMENT,
+  BEER_LAMBERT_EXPERIMENT,
   DOSE_RESPONSE_SIMULATION,
   PK_DYNAMICS_SIMULATION,
   CLINICAL_SIMULATION,

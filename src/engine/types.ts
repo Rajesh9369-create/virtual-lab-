@@ -353,7 +353,8 @@ export type SimulationModel =
   | { kind: "doseResponse" }
   | { kind: "pkDynamics" }
   | { kind: "clinicalCase" }
-  | { kind: "clinicalActivity" };
+  | { kind: "clinicalActivity" }
+  | { kind: "beerLambert" };
 
 /* -------------------------------------------------------------- Experiment */
 

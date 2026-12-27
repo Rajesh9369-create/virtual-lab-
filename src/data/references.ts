@@ -195,6 +195,32 @@ export const REFERENCES: Reference[] = [
     relatedExperiments: ["exp-solution-preparation-dilution"],
   },
   {
+    id: "ref-libretexts-beer-lambert",
+    title: "Beer's Law, section 13.2 (Instrumental Analysis)",
+    sourceType: "EDUCATIONAL_RESOURCE",
+    publisher: "LibreTexts (David Harvey, DePauw University)",
+    url: "https://chem.libretexts.org/Bookshelves/Analytical_Chemistry/Instrumental_Analysis_(LibreTexts)/13:_Introduction_to_Ultraviolet_Visible_Absorption_Spectrometry/13.02:_Beer's_Law",
+    description:
+      "Read in full. Supports A = εbC, the zero-intercept Beer's law plot, the low-concentration limit, and particle-interaction and stray-radiation causes of departure at higher concentration. Used only as educational support for the calibration model.",
+    status: "ACADEMIC_REFERENCE",
+    verified: true,
+    relationship: "EDUCATIONAL_SUMMARY",
+    relatedExperiments: ["exp-beer-lambert-calibration"],
+  },
+  {
+    id: "ref-libretexts-harvey-regression",
+    title: "Linear Regression and Calibration Curves, section 5.4 (Analytical Chemistry 2.1)",
+    sourceType: "EDUCATIONAL_RESOURCE",
+    publisher: "LibreTexts (David Harvey, DePauw University)",
+    url: "https://chem.libretexts.org/Bookshelves/Analytical_Chemistry/Analytical_Chemistry_2.1_by_David_Harvey/Analytical_Chemistry_2.1_(Harvey)/05:_Standardizing_Analytical_Methods/5.04:_Linear_Regression_and_Calibration_Curves",
+    description:
+      "Opened for the first two of six chunks only. Supports the calibration line form (5.4.2), the least-squares slope and intercept equations (5.4.4, 5.4.5), and the standard deviation about the regression (5.4.6). Later sections were not opened and are not relied on. Used only as educational support for the least-squares calculation.",
+    status: "ACADEMIC_REFERENCE",
+    verified: false,
+    relationship: "EDUCATIONAL_SUMMARY",
+    relatedExperiments: ["exp-beer-lambert-calibration"],
+  },
+  {
     id: "ref-uva-iv-bolus",
     title: "Blood drug concentration after a single intravenous bolus injection",
     sourceType: "EDUCATIONAL_RESOURCE",

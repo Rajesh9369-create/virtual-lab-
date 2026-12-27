@@ -45,7 +45,18 @@ import { ACTIVITY_BY_EXPERIMENT_ID } from "../../data/clinicalActivities";
 import DilutionLab from "./lab/DilutionLab";
 import DilutionCalculate, { STUDENT_ALIQUOT_ID } from "./dilution/DilutionCalculate";
 import DilutionResult from "./dilution/DilutionResult";
-import { dilutionEvidence, titrationEvidence } from "../../progress/practical";
+import BeerLambertLab from "./beerLambert/BeerLambertLab";
+import BeerLambertCalculate, { BL_CONCEPT_ID, BL_SLOPE_ID, BL_UNKNOWN_ID } from "./beerLambert/BeerLambertCalculate";
+import BeerLambertResult from "./beerLambert/BeerLambertResult";
+import BeerLambertGraph from "./beerLambert/BeerLambertGraph";
+import {
+  beerLambertActions,
+  beerLambertLearnerRecord,
+  beerLambertPoints,
+  beerLambertUnknownAbsorbance,
+} from "../../engine/beerLambertLab";
+import { BEER_LAMBERT_DEFINITION } from "../../data/beerLambert";
+import { beerLambertEvidence, dilutionEvidence, titrationEvidence } from "../../progress/practical";
 import { LabCalculate, LabInterpret, LabObserve, LabResult } from "./lab/StagePanels";
 import VivaEngine from "../viva/VivaEngine";
 import { vivaBankFor } from "../../data/viva";
@@ -276,11 +287,12 @@ export default function ExperimentShell({
   const pkDynamics = experiment.simulation.kind === "pkDynamics";
   const clinicalCase = experiment.simulation.kind === "clinicalCase";
   const clinicalActivity = experiment.simulation.kind === "clinicalActivity";
+  const beerLambert = experiment.simulation.kind === "beerLambert";
   const activityData = clinicalActivity
     ? ACTIVITY_BY_EXPERIMENT_ID[experiment.id]
     : null;
   const immersiveLab =
-    titration || pk || dilution || doseResponse || pkDynamics || clinicalCase || clinicalActivity;
+    titration || pk || dilution || doseResponse || pkDynamics || clinicalCase || clinicalActivity || beerLambert;
 
   const titrationView = useMemo(
     () => (titration ? deriveTitration(titration, state) : null),
@@ -519,6 +531,24 @@ export default function ExperimentShell({
     );
   }, [dilution, dilutionAssessment, experiment.id, procedureDone]);
 
+  /* Beer–Lambert: evidence from what was read and typed. Credit goes through the gate. */
+  useEffect(() => {
+    if (!beerLambert) return;
+    recordPracticalEvidence(
+      scope,
+      beerLambertEvidence(
+        experiment.id,
+        Date.now(),
+        procedureDone,
+        beerLambertLearnerRecord(state, {
+          slope: calcValues[BL_SLOPE_ID] ?? "",
+          unknown: calcValues[BL_UNKNOWN_ID] ?? "",
+          concept: calcValues[BL_CONCEPT_ID] ?? null,
+        })
+      )
+    );
+  }, [beerLambert, experiment.id, procedureDone, state, calcValues, scope]);
+
   /* Latest simulation values for interactions. The interaction callback is not re-created
      * on every slider move, so it reads values through this ref to avoid stale parameters. */
   const drValuesRef = useRef(state.values);
@@ -531,6 +561,11 @@ export default function ExperimentShell({
      from an earlier render must never decide what a recorded reading contains. */
   const dilutionStateRef = useRef(state);
   dilutionStateRef.current = state;
+  /* Beer–Lambert reads the latest state for the same reason. */
+  const beerLambertStateRef = useRef(state);
+  beerLambertStateRef.current = state;
+  /* Ends the instrument animation. Simulation state only. */
+  const settleBeerLambert = useCallback(() => dispatch({ type: "SET_RUNNING", running: false }), []);
   /* Pharmacokinetics read the latest state the same way. Recording a reading uses the
      parameters on screen at the moment of the press, never a closure from an earlier render. */
   const pkStateRef = useRef(state);
@@ -669,6 +704,12 @@ export default function ExperimentShell({
         return;
       }
 
+      /* Beer–Lambert defers every rule (gating, busy blocking, readings) to the pure engine. */
+      if (beerLambert) {
+        beerLambertActions(interaction, beerLambertStateRef.current, BEER_LAMBERT_DEFINITION).forEach(dispatch);
+        return;
+      }
+
       /* Dilution defers all rules to the pure dilution model, on the latest state. */
       if (dilution) {
         dilutionActions(interaction, value, dilutionStateRef.current, dilution).forEach(dispatch);
@@ -752,7 +793,7 @@ export default function ExperimentShell({
         }
       }
     },
-    [state.completedActions, state.fillLevels, dilution]
+    [state.completedActions, state.fillLevels, dilution, beerLambert]
   );
 
   const handleSelectObject = useCallback(
@@ -838,7 +879,7 @@ export default function ExperimentShell({
             </span>
             <span className="h-3 w-px bg-clay" aria-hidden="true" />
             <span className="font-mono text-[10px] uppercase tracking-[0.24em] text-smoke">
-              Year {String(experiment.yearNumber).padStart(2, "0")}
+              {experiment.yearNumber > 0 ? `Year ${String(experiment.yearNumber).padStart(2, "0")}` : "General laboratory"}
             </span>
           </p>
 
@@ -1125,6 +1166,21 @@ export default function ExperimentShell({
             });
           }}
         />
+      ) : immersive && beerLambert ? (
+        <BeerLambertLab
+          experiment={experiment}
+          state={state}
+          theme={theme}
+          onInteract={runInteraction}
+          onSettle={settleBeerLambert}
+          onRestart={restartExperiment}
+          onContinue={() => {
+            setStage("observe");
+            const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+          }}
+          canContinue={procedureDone}
+        />
       ) : immersive && dilution ? (
         <DilutionLab
           experiment={experiment}
@@ -1215,6 +1271,16 @@ export default function ExperimentShell({
             <StageObserve state={state} />
           ))}
 
+        {stage === "observe" && beerLambert && (
+          <div className="mt-6 max-w-2xl rounded-[24px] border p-4 sm:p-6" style={{ background: theme.panel.background, borderColor: theme.panel.border }}>
+            <BeerLambertGraph
+              points={beerLambertPoints(state)}
+              unknownAbsorbance={beerLambertUnknownAbsorbance(state)}
+              tone="dark"
+            />
+          </div>
+        )}
+
         {stage === "observe" && state.observations.length > 0 && (
           <div className="mt-8">
             <button
@@ -1241,7 +1307,28 @@ export default function ExperimentShell({
         )}
 
         {stage === "calculate" &&
-          (dilution ? (
+          (beerLambert ? (
+            <>
+              <BeerLambertCalculate
+                state={state}
+                values={calcValues}
+                onChange={(id, value) => setCalcValues((prev) => ({ ...prev, [id]: value }))}
+              />
+              <div className="mt-8">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStage("interpret");
+                    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+                  }}
+                  className="min-h-[44px] cursor-pointer rounded-full bg-ink px-8 py-4 text-sm font-semibold text-bone"
+                >
+                  Continue to Interpret →
+                </button>
+              </div>
+            </>
+          ) : dilution ? (
             <DilutionCalculate
               experiment={experiment}
               model={dilution}
@@ -1288,6 +1375,22 @@ export default function ExperimentShell({
             <StageInterpret />
           ))}
 
+        {stage === "interpret" && beerLambert && (
+          <div className="mt-8">
+            <button
+              type="button"
+              onClick={() => {
+                setStage("result");
+                const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+              }}
+              className="min-h-[44px] cursor-pointer rounded-full bg-ink px-8 py-4 text-sm font-semibold text-bone"
+            >
+              Continue to Result →
+            </button>
+          </div>
+        )}
+
         {stage === "result" &&
           (titration ? (
             <TitrationResult
@@ -1304,6 +1407,24 @@ export default function ExperimentShell({
               window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
             }}
             />
+          ) : beerLambert ? (
+            <>
+              <BeerLambertResult state={state} values={calcValues} />
+              <LabResult
+                experiment={experiment}
+                state={state}
+                theme={theme}
+                calculated={[
+                  { label: "Your slope (typed)", value: calcValues[BL_SLOPE_ID] ? `${calcValues[BL_SLOPE_ID]} AU per mg/L` : "—" },
+                  { label: "Your unknown (typed)", value: calcValues[BL_UNKNOWN_ID] ? `${calcValues[BL_UNKNOWN_ID]} mg/L` : "—" },
+                ]}
+                onStartViva={() => {
+                  setStage("viva");
+                  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                  window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+                }}
+              />
+            </>
           ) : dilution && dilutionAssessment ? (
             <>
               <DilutionResult
