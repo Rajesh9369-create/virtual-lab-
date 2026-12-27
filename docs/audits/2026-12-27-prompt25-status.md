@@ -1,22 +1,22 @@
-# Prompt 25 status — 2026-12-27
+# Prompt 25 and 26 status — 2026-12-27
 
-Branch `arena/37bc2660-virtual-lab`. Local commits after the Part A push are not pushed (Prompt 25 permits push only in Part A). Confidence labels: **High** = reproduced by a kit run or grep on built output; **Medium** = code reading only; **Not verified** = not run.
+Date source: `date -u` → `Sun Dec 27 06:55:15 UTC 2026`.
+Branch `arena/37bc2660-virtual-lab`. Confidence: **High** = reproduced by a committed kit run or a grep on built output; **Medium** = code reading only; **Not verified** = not run.
 
-## Status table
+## Definitions and status
 
-| ID | Item | Status | Evidence | Confidence |
+| ID | Definition (as set in the Prompt 26 brief) | Status | Evidence | Closed? |
 |---|---|---|---|---|
-| F-17 | Definition not preserved in the workspace (no F-17 text in repo docs) | Not assessed | Search of repo for "F-17" found no definition | High (that it is undefined here) |
-| F-19 | Bundle top 10 (report only) | Reported, not changed | esbuild approximation of `src/main.tsx` (see below); Vite build `dist/index.html` 4,300,183 bytes raw, 2,635,381 gzip | Medium (approximation) |
-| F-22 | Review of `tests/browser/viva-key-entry.ts` | Finding open: answer flags are in the shipped build | `dist/index.html` contains the viva bank text with `correct:!0` flags (e.g. "The equivalence point has been reached",correct:!0) | High |
-| F-23 | Touch targets at 390 px | Mostly fixed; one exception kept | Before/after table below; kit `touch-report.mjs` | High (size measured by DOM box, not on a device) |
-| Beer–Lambert viva mastery text | Not captured | Blocked: no kit scenario for it; earlier ad-hoc drivers did not capture it | Not verified | — |
-| Titration answer reveal | Code changed; kit scenario blocked | See Part E | `tests/kit/answer-reveal.mjs titration` FAIL (driver could not reach Calculate) | High that the scenario is blocked; Not verified that the fix holds in the browser |
-| Dilution answer reveal | Code changed; kit scenario passes | 5/5 checks | `node tests/kit/answer-reveal.mjs dilution` | High |
+| F-17 | No automated checks on push | `.github/workflows/ci.yml` added (push and pull_request, `contents: read`, `npm ci`, `npm run verify`). Not yet observed running on GitHub. | File exists and parses (PyYAML). No GitHub run observed. | **No** (not verified on GitHub) |
+| F-19 | 4.25 MB single inline bundle | Top 10 measured. Mostly inlined images. No change made. | `dist/index.html` = 4,300,183 bytes raw, 2,635,381 gzip. The brief's 4.25 MB figure does not match the measured size. | Report only |
+| F-22 | Viva answer flags readable in shipped page source | Open. Cannot be fixed client-side. | `dist/index.html` contains viva bank text with `correct:!0` flags (e.g. "The equivalence point has been reached",correct:!0). | **No** |
+| F-23 | Touch targets | 76 → 9 at 390 px. The remaining 9 are hidden "Skip to content" links (one per page). | Table below; `tests/kit/touch-report.mjs`. | Partly: remaining 9 are skip links, not fixed |
+
+Note: the earlier claim in this file that the Titration Result could show "Correct" from the automatic working was **wrong**. The Result reads the student's typed answer (`titrationResult` in `ExperimentShell.tsx`).
 
 ## F-23 touch targets (390 px, `touchScan`)
 
-Rule: interactive element under 44 × 44 CSS px, excluding inline links in running text. Fixes are padding or minimum height only (header and footer logo, menu button 40→44 px, small RouteLink, Lab filter chips, experiment back link, restart button, evidence trigger).
+Rule: interactive element under 44 × 44 CSS px, excluding inline links in running text. Fixes: padding or minimum height only.
 
 | Page | Before | After |
 |---|---|---|
@@ -30,18 +30,16 @@ Rule: interactive element under 44 × 44 CSS px, excluding inline links in runni
 | dose-response | 7 | 1 |
 | beer-lambert | 7 | 1 |
 
-Remaining element on every page: **"Skip to content"** (1×1 px). Reason: it is visually hidden until keyboard focus. Its focused size was not measured.
-
-Visual note: the buttons are taller (36 → 44 px and similar). No layout or colour change was intended. Not checked on a device.
+Remaining element on every page: "Skip to content" (1×1 px), visually hidden until keyboard focus. Focused size not measured.
 
 ## F-22 viva answer key
 
-- `tests/browser/viva-key-entry.ts` is a test-only module. It reads `VIVA_BANKS` from `src/data/viva.ts` and writes nothing to app state or storage. Test-side concern: none found.
-- The app grades viva answers in the browser, so the same banks, including correct-option flags, ship in `dist/index.html`. Any student can read them in the page source. This is a product-level limit of the browser-only, self-attested design, not a driver bug. Not changed in this prompt. Confidence: High.
+- `tests/browser/viva-key-entry.ts` is test-only. It writes nothing to app state or storage.
+- The app grades viva answers in the browser, so the banks with correct-option flags ship in `dist/index.html`. Any student can read them in the page source. This is a limit of the browser-only, self-attested design. Not changed.
 
-## F-19 bundle top 10 (report only)
+## F-19 bundle top 10 (measured by esbuild approximation)
 
-Approximation: esbuild, `src/main.tsx`, minified, CSS stubbed, images as data URLs. The Vite build is the authoritative size. Total in the approximation: 4,226,766 bytes.
+Approximation: esbuild, `src/main.tsx`, minified, CSS stubbed, images as data URLs. The Vite build is authoritative for size. Approximation total: 4,226,766 bytes.
 
 | # | Input module | KB |
 |---|---|---|
@@ -56,21 +54,43 @@ Approximation: esbuild, `src/main.tsx`, minified, CSS stubbed, images as data UR
 | 9 | `src/assets/domains/analysis.jpg` | 217.6 |
 | 10 | `node_modules/react-dom/cjs/react-dom-client.production.js` | 172.7 |
 
-Most of the bundle is inlined domain images. Not changed (report only).
+Nine of the ten are inlined domain images; the tenth is `react-dom`.
 
-## Titration and Dilution answer reveal (Part E)
+## Part B: Titration answer reveal (Prompt 26)
 
-Printed correct values removed before acceptance, replaced by method hints or direction-only wording:
-- Titration Calculate: automatic-working figure → "Hint: recheck the formula".
-- Titration Result: computed figure → hint; "From your readings … reference …" → method hint.
-- Dilution Calculate: automatic-working V₁ → "Hint: recheck V₁ = C₂ × V₂ ÷ C₁".
-- Dilution Result: "Reference V₁ = …" → method hint.
-- Dilution engine messages: conceptual, arithmetic (direction only: higher/lower) and measurement messages no longer print the reference. The "Correct" message still shows the formula with its value, because it appears only after the typed answer is right.
+Scenario `node tests/kit/answer-reveal.mjs titration`: **8/8 PASS**.
+- Endpoint from the engine: 10.01 mL (`indicatorEndpointVolume`, default setup).
+- Stopcock: jumped to 9.51 mL, then 0.01 mL steps; Record enabled at 10.01 mL. No overshoot.
+- Calculate: automatic working prints no value before and after "Insert recorded values" (shows the hint).
+- Result before submission: no reference concentration.
+- Wrong entry 0.2: Result shows a hint with no correct number.
+- Correct entry (0.1001 from the recorded 10.01 mL): "Reference concentration: 0.1000 mol/L" shown; attempt credited (`practicalEvidence.creditable === true`).
 
-Not changed, observed: the Titration Result interpretation reads the automatic working, not the student's typed answer. It can therefore show "Correct: the arithmetic follows from your readings" before the student has typed an answer. Confidence: Medium (code reading). Out of scope for hint-only changes.
+Reference is now shown only after acceptance (Titration: code `correct`; Dilution: `creditable`). Engine test added in `tests/science/dilution.test.ts`.
 
-## Blockers
+Blocker found and fixed in the scenario (not in the app): the working inputs must be filled with "Insert recorded values". Without that, Result reports "invalid input" and the attempt cannot be credited. A real student needs that step; the Result text says "not valid", which is misleading when the inputs are empty. Not changed in this prompt.
 
-- Titration kit scenario does not reach Calculate. The titrant is delivered through a range input (`#stopcock`). Setting it to its maximum (25 mL) produced no "Record" action, and a detached-frame error occurred during a run. Not resolved within the one-fix rule.
-- Beer–Lambert viva mastery text was not captured. No kit scenario covers it.
-- The Dilution scenario was run on the fixed build only; it was not run against the pre-fix build to confirm it would fail before the change.
+## Part B: Dilution answer reveal
+
+`node tests/kit/answer-reveal.mjs dilution`: **8/8 PASS**. Wrong aliquot 5 mL gives an arithmetic hint with no reference; correct 10.00 mL shows "Reference V₁ = 10.00 mL" and is credited.
+
+## Part C: Beer–Lambert viva (kit scenario `tests/kit/beer-lambert-viva.mjs`)
+
+Both runs completed all 7 viva questions and captured the completion text.
+
+Credited run:
+- Practical credit: `credited`
+- Completion statement: "Recorded on this device as a completed assessment. A retake is saved as a separate attempt and does not change your first-attempt answers."
+- Mastery label: "Self-attested mastery, recorded on this device only. Not verified by a teacher or institution."
+
+Uncredited run (blank taken late, after the readings):
+- Practical credit: `not-credited`
+- Completion statement: "Not counted toward completion: this attempt's measurement and calculation are not both validated yet. Repeat the practical and take the viva again. Nothing has been recorded as a completed assessment."
+- Mastery label: same self-attested, local label.
+
+## Blockers and unverified
+
+- Titration Calc gate: scenario reaches Calculate and Result, but a student who does not press "Insert recorded values" is told the values are "not valid" (see above). Not changed.
+- Dilution and Titration scenarios were not run against the pre-change build.
+- The new CI workflow has not been observed on GitHub.
+- No visual check on a physical device was made.
