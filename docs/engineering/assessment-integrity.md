@@ -73,3 +73,7 @@ Code comments and test names still say "completed assessment" (`src/progress/ass
 ## 9. Out of scope here
 
 Building the server-side path, and any further RLS or label change. Each is a separate piece of work.
+
+## 10. Revision (Prompt 27 Part D)
+
+The Progress page shows "Revision": self-study suggestions derived from the current programme's own events (`src/progress/revision.ts`). They use stored practical evidence, the latest complete viva run's first-attempt wrong question ids (`wrongQuestionIds`, added to `VivaRunRecord`; runs saved before this field have none), and the experiment status. They are labelled as self-study, not an assessment, and they change no mastery, credit or completion.
