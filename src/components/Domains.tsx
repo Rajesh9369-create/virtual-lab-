@@ -61,6 +61,7 @@ export default function Domains() {
         <div className="mt-16 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {DOMAINS.map((domain, i) => {
             const visual = DOMAIN_VISUALS[domain.name];
+            const badgeLabel = DOMAINS_WITH_LAB.has(domain.name) ? "Labs available" : "In development";
             return (
               <Reveal key={domain.name} delay={(i % 3) * 80}>
                 <article className="group overflow-hidden rounded-[24px] border border-clay bg-bone transition-colors duration-300 hover:border-ink/20">
@@ -92,7 +93,7 @@ export default function Domains() {
                       </span>
                     </span>
                     <span className="absolute right-4 top-4">
-                      <StatusTag label="In development" />
+                      <StatusTag label={badgeLabel} />
                     </span>
                   </span>
                   </a>

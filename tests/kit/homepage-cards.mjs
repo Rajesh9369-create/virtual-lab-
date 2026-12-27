@@ -16,7 +16,7 @@
 // filter as smoke-five-labs.mjs).
 
 import { launch, note, sleep, previewSync, PREVIEW_URL, overflowScan } from "./kit.mjs";
-import { writeFileSync } from "node:fs";
+import { writeFileSync, readFileSync } from "node:fs";
 
 const KNOWN_CONSOLE = /fonts\.(googleapis|gstatic)\.com|ERR_BLOCKED_BY_CLIENT|net::ERR_/i;
 
@@ -68,6 +68,19 @@ const snapshotCards = (page) => page.evaluate(() => {
     const line = [...article.querySelectorAll("span")].find((s) => s.childElementCount === 0 && s.className.includes("text-[13px]"));
     const number = [...article.querySelectorAll("span")].find((s) => s.childElementCount === 0 && s.className.includes("tracking-[0.22em]"));
     const img = article.querySelector("img");
+    // The status badge (StatusTag): the pill, and its text label.
+    const pill = article.querySelector("span.rounded-full.border-clay");
+    const pillLabel = pill ? [...pill.querySelectorAll("span")].find((s) => s.childElementCount === 0 && s.textContent.trim()) : null;
+    const pillDot = pill ? pill.querySelector("span[aria-hidden]") : null;
+    const badge = pill
+      ? {
+          text: pillLabel ? pillLabel.textContent.trim() : "",
+          rect: rect(pill),
+          ...cs(pill, ["padding-top", "padding-right", "padding-bottom", "padding-left", "border-radius", "border-top-width", "border-top-color", "background-color", "display"]),
+          label: pillLabel ? cs(pillLabel, ["font-size", "font-family", "font-weight", "letter-spacing", "color", "text-transform", "line-height"]) : null,
+          dot: pillDot ? { rect: rect(pillDot), ...cs(pillDot, ["background-color", "border-radius"]) } : null,
+        }
+      : null;
     const anchor = article.querySelector("a");
     return {
       text: article.innerText.replace(/\s+/g, " ").trim(),
@@ -76,6 +89,7 @@ const snapshotCards = (page) => page.evaluate(() => {
       line: line ? { rect: rect(line), ...cs(line, ["font-size", "color", "line-height"]) } : null,
       number: number ? { ...cs(number, ["font-size", "color"]) } : null,
       image: img ? { rect: rect(img), "object-fit": getComputedStyle(img).objectFit } : null,
+      badge,
       anchor: anchor
         ? { href: anchor.getAttribute("href"), rect: rect(anchor), ...cs(anchor, ["display", "text-decoration-line", "color", "padding-top", "padding-left", "font-size", "border-radius"]) }
         : null,
@@ -130,6 +144,46 @@ const libraryState = (page) => page.evaluate(() => {
   const main = (document.querySelector("main")?.innerText || "").replace(/\s+/g, " ");
   return { pressed, mainLength: main.length };
 });
+
+/* ---------- compare mode (Prompt 33) ---------- */
+
+/** Style fields compared between two snapshots. Positions (x, y) and badge text are excluded;
+ * badge width and height are compared, because a change there is a visual change. */
+const styleOnly = (value) => JSON.stringify(value, (k, v) => (k === "text" || k === "x" || k === "y" ? undefined : v));
+
+const compareIdx = args.indexOf("--compare");
+if (compareIdx >= 0) {
+  const base = JSON.parse(readFileSync(args[compareIdx + 1], "utf8"));
+  const sync = await previewSync();
+  if (!sync.ok) { console.log("FAIL preview-sync"); process.exit(1); }
+  const { browser, page } = await launch({ width: 390, height: 844 });
+  let now;
+  try {
+    await openHome(page);
+    now = await snapshotCards(page);
+  } finally {
+    await browser.close();
+  }
+  const diffs = [];
+  base.forEach((b, i) => {
+    const n = now[i];
+    for (const key of ["article", "title", "line", "number", "image", "anchor", "badge"]) {
+      if (key === "anchor") continue; // the anchor is new in Prompt 32; compared in Prompt 32's snapshot
+      const bv = b[key], nv = n[key];
+      if (key === "badge") {
+        const bs = styleOnly({ ...bv, rect: bv && { w: bv.rect.w, h: bv.rect.h } });
+        const ns = styleOnly({ ...nv, rect: nv && { w: nv.rect.w, h: nv.rect.h } });
+        if (bs !== ns) diffs.push({ card: i + 1, part: "badge", before: bs.slice(0, 400), after: ns.slice(0, 400) });
+        if (bv && nv && bv.text !== nv.text) console.log(`text  card ${i + 1}: "${bv.text}" -> "${nv.text}"`);
+      } else if (styleOnly(bv) !== styleOnly(nv)) {
+        diffs.push({ card: i + 1, part: key, before: styleOnly(bv).slice(0, 300), after: styleOnly(nv).slice(0, 300) });
+      }
+    }
+  });
+  if (diffs.length) console.log(JSON.stringify(diffs, null, 1));
+  console.log(`compare: ${base.length} cards, ${diffs.length} style difference(s) outside badge text`);
+  process.exit(diffs.length ? 1 : 0);
+}
 
 /* ---------- snapshot mode ---------- */
 
@@ -252,7 +306,7 @@ for (let i = 0; i < CARDS.length; i++) {
   }
 }
 
-// e. Geometry and overflow at 390.
+// e. Geometry and overflow at 390 and 768.
 {
   const { browser, page } = await launch({ width: 390, height: 844 });
   try {
@@ -263,8 +317,26 @@ for (let i = 0; i < CARDS.length; i++) {
   } finally {
     await browser.close();
   }
-  const rows = await overflowScan([{ name: "homepage", hash: "/" }], [390]);
-  record("all", "no horizontal overflow on the homepage at 390", rows[0].ok, `${rows[0].sw}/${rows[0].cw}`);
+  const rows = await overflowScan([{ name: "homepage", hash: "/" }], [390, 768]);
+  for (const r of rows) record("all", `no horizontal overflow on the homepage at ${r.width}`, r.ok, `${r.sw}/${r.cw}`);
+}
+
+// f. Status badges (Prompt 33): text follows the lab registry; single line; same size class.
+{
+  const { browser, page } = await launch({ width: 390, height: 844 });
+  try {
+    await openHome(page);
+    const snap = await snapshotCards(page);
+    snap.forEach((c, i) => {
+      const want = CARDS[i].filter ? "Labs available" : "In development";
+      record(CARDS[i].name, `badge reads "${want}"`, c.badge?.text === want, c.badge?.text || "no badge");
+    });
+    const sizes = [...new Set(snap.map((c) => `${c.badge?.rect.w}x${c.badge?.rect.h}`))];
+    record("all", "all nine badges are one line (same height as the single-line baseline, 23 px)", snap.every((c) => c.badge?.rect.h === 23), sizes.join(", "));
+    record("all", "badge size is the same for both labels (one width in use)", sizes.length === 1, sizes.join(", "));
+  } finally {
+    await browser.close();
+  }
 }
 
 const failed = results.filter((r) => !r.ok);
