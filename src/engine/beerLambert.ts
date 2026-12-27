@@ -214,8 +214,8 @@ export function checkArithmetic(record: LearnerRecord): {
 
 /**
  * Measurement: separate from arithmetic. A reading taken without blanking carries
- * a constant background offset (LibreTexts, Harvey 5.4: uncorrected constant error
- * biases the calibration), so it fails here even when the arithmetic is correct.
+ * the instrument's background offset (simulation parameter), so it fails here even
+ * when the arithmetic is correct.
  */
 export function checkMeasurement(record: LearnerRecord): { code: CheckCode; validated: boolean } {
   const complete = record.standards.length === BL_SIM.standardsMgPerL.length && record.unknownAbsorbance !== null;
@@ -259,4 +259,77 @@ export function classifyBeerLambert(record: LearnerRecord): {
     classification = "conceptual-error";
   }
   return { classification, arithmetic, measurement, conceptual };
+}
+
+/* ------------------------------------------------------------ Hints */
+
+export interface BeerLambertHint {
+  check: "measurement" | "arithmetic" | "conceptual" | "input";
+  message: string;
+  /** The formula the learner should apply, where one applies. */
+  formula?: string;
+}
+
+const SLOPE_FORMULA = "b₁ = Σ(xᵢ − x̄)(yᵢ − ȳ) / Σ(xᵢ − x̄)²";
+const UNKNOWN_FORMULA = "x = (A − b₀) / b₁";
+
+function sizeBand(relError: number): string {
+  const e = Math.abs(relError);
+  if (e <= 0.05) return "slightly";
+  if (e <= 0.2) return "noticeably";
+  return "a long way";
+}
+
+/**
+ * Feedback for a wrong entry: which check failed, the formula, and the direction and
+ * size of the error. It NEVER prints the correct slope or unknown. Those are only
+ * shown once the entries are accepted (the Result shows the learner's own values).
+ */
+export function beerLambertHints(record: LearnerRecord): BeerLambertHint[] {
+  const hints: BeerLambertHint[] = [];
+  const m = checkMeasurement(record);
+  if (m.code === "no-blank") {
+    hints.push({
+      check: "measurement",
+      message:
+        "Measurement: a reading was taken before zeroing on the blank, so the background offset is in your readings. Re-run the procedure with the blank first.",
+    });
+  }
+
+  const a = checkArithmetic(record);
+  if (a.code === "invalid-input") {
+    hints.push({ check: "input", message: "Arithmetic: type a number for the slope and the unknown." });
+  } else if (a.code === "calculation-error" && a.expectedSlope !== null && a.expectedUnknown !== null) {
+    const tol = BL_SIM.arithmeticRelTolerance;
+    const s = Number(record.typedSlope);
+    const u = Number(record.typedUnknown);
+    const relS = (s - a.expectedSlope) / a.expectedSlope;
+    const relU = (u - a.expectedUnknown) / a.expectedUnknown;
+    const slopeOk = Math.abs(relS) <= tol;
+    const unknownOk = Math.abs(relU) <= tol;
+    if (!slopeOk) {
+      hints.push({
+        check: "arithmetic",
+        message: `Arithmetic, slope: your slope is ${relS > 0 ? "higher" : "lower"} than the least-squares slope of your readings, ${sizeBand(relS)}.`,
+        formula: SLOPE_FORMULA,
+      });
+    }
+    if (!unknownOk) {
+      hints.push({
+        check: "arithmetic",
+        message: `Arithmetic, unknown: your unknown is ${relU > 0 ? "higher" : "lower"} than the calibration line gives, ${sizeBand(relU)}${slopeOk ? "" : " (recheck after correcting the slope)"}. Subtract the intercept b₀ before dividing by the slope.`,
+        formula: UNKNOWN_FORMULA,
+      });
+    }
+  }
+
+  const c = checkConceptual(record.conceptOption);
+  if (c.code === "conceptual-error") {
+    hints.push({
+      check: "conceptual",
+      message:
+        "Conceptual: the chosen explanation does not match the source. Departures at higher concentration are attributed to particle interaction (LibreTexts 13.2); stray radiation is the cause of a negative deviation.",
+    });
+  }
+  return hints;
 }

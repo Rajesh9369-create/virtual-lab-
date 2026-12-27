@@ -7,6 +7,7 @@ import {
   BL_CONCEPT_OPTIONS,
   BL_SIM,
   BEER_LAMBERT_EXPERIMENT_ID,
+  beerLambertHints,
   checkArithmetic,
   checkMeasurement,
   classifyBeerLambert,
@@ -222,6 +223,80 @@ test("the learner record uses the readings the engine recorded", () => {
   assert.equal(rec.standards.length, BL_SIM.standardsMgPerL.length);
   assert.equal(rec.unknownAbsorbance, readings.unknownAbsorbance);
   assert.equal(rec.blankBeforeReading, true);
+});
+
+/* ------------------------------------------------ Hints (answer reveal) */
+
+function hintSetup(): { base: LearnerRecord; slope: number; unknown: number } {
+  const r = simulateReadings(true);
+  const standards = r.standards.map((s) => ({ mgPerL: s.mgPerL, absorbance: s.absorbance }));
+  const fit = leastSquaresFit(standards.map((x) => ({ x: x.mgPerL, y: x.absorbance })))!;
+  const unknown = concentrationFromAbsorbance(r.unknownAbsorbance, fit)!;
+  return {
+    base: {
+      standards,
+      unknownAbsorbance: r.unknownAbsorbance,
+      blankBeforeReading: true,
+      typedSlope: "",
+      typedUnknown: "",
+      conceptOption: BL_CONCEPT_CORRECT,
+    },
+    slope: fit.slope,
+    unknown,
+  };
+}
+/** Every digit string a correct value could be printed as, at the precisions the UI uses. */
+function printedForms(v: number): string[] {
+  return [v.toFixed(1), v.toFixed(2), v.toFixed(3), v.toFixed(4), v.toFixed(5), v.toFixed(6)];
+}
+function assertNoCorrectNumbers(text: string, slope: number, unknown: number) {
+  for (const f of printedForms(slope)) assert.equal(text.includes(f), false, `slope ${f} must not be printed`);
+  for (const f of printedForms(unknown)) assert.equal(text.includes(f), false, `unknown ${f} must not be printed`);
+}
+
+test("a wrong slope gets a hint on direction, size and formula, with no correct number printed", () => {
+  const { base, slope, unknown } = hintSetup();
+  const record = { ...base, typedSlope: (slope * 1.4).toFixed(4), typedUnknown: unknown.toFixed(3) };
+  const h = beerLambertHints(record);
+  const slopeHint = h.find((x) => x.check === "arithmetic" && /slope/.test(x.message));
+  assert.ok(slopeHint, "slope hint present");
+  assert.match(slopeHint!.message, /higher than the least-squares slope/);
+  assert.match(slopeHint!.message, /a long way/);
+  assert.equal(slopeHint!.formula, "b₁ = Σ(xᵢ − x̄)(yᵢ − ȳ) / Σ(xᵢ − x̄)²");
+  assertNoCorrectNumbers(slopeHint!.message + " " + slopeHint!.formula, slope, unknown);
+});
+
+test("a wrong unknown gets a direction hint and the calibration formula, with no correct number printed", () => {
+  const { base, slope, unknown } = hintSetup();
+  const record = { ...base, typedSlope: slope.toFixed(4), typedUnknown: (unknown * 0.5).toFixed(2) };
+  const h = beerLambertHints(record);
+  const u = h.find((x) => x.check === "arithmetic" && /unknown/.test(x.message));
+  assert.ok(u, "unknown hint present");
+  assert.match(u!.message, /lower than the calibration line gives/);
+  assert.equal(u!.formula, "x = (A − b₀) / b₁");
+  assertNoCorrectNumbers(u!.message, slope, unknown);
+});
+
+test("a conceptual error gives conceptual feedback and leaves the arithmetic check alone", () => {
+  const { base, slope, unknown } = hintSetup();
+  const record = { ...base, typedSlope: slope.toFixed(4), typedUnknown: unknown.toFixed(3), conceptOption: BL_CONCEPT_OPTIONS.unitsBlock };
+  const h = beerLambertHints(record);
+  assert.deepEqual(h.map((x) => x.check), ["conceptual"]);
+  assert.equal(checkArithmetic(record).validated, true);
+});
+
+test("a reading taken before zeroing gets a measurement hint, not an arithmetic one", () => {
+  const { base, slope, unknown } = hintSetup();
+  const record = { ...base, blankBeforeReading: false, typedSlope: slope.toFixed(4), typedUnknown: unknown.toFixed(3) };
+  const h = beerLambertHints(record);
+  assert.ok(h.some((x) => x.check === "measurement"));
+  assert.equal(h.some((x) => x.check === "arithmetic"), false);
+});
+
+test("a fully correct, blanked record gets no hints", () => {
+  const { base, slope, unknown } = hintSetup();
+  const record = { ...base, typedSlope: slope.toFixed(4), typedUnknown: unknown.toFixed(3) };
+  assert.deepEqual(beerLambertHints(record), []);
 });
 
 runAll();
