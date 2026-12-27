@@ -51,7 +51,7 @@ What this guide does: connects the deployed app to a Supabase database, so that 
 
 8. **Redeploy.** Changing environment variables does not change a deployed build. Start a new production deployment after step 7.
 
-9. **Create the first administrator (developer step, SQL Editor, database owner).** New accounts are always `STUDENT` (`handle_new_auth_user`, migration 0003). The app has **no screen** that changes roles. The function `set_profile_role` (migration 0003) can change roles, but it needs a signed-in administrator session, and the SQL Editor has none (`auth.uid()` is empty there, so the function raises "Unauthenticated request"). So the first administrator is made directly:
+9. **Create the first administrator (developer step, SQL Editor, database owner).** New accounts are always `STUDENT` (`handle_new_auth_user`, migration 0003). The app has **no screen** that changes roles. The function `set_profile_role` (migration 0003) can change roles, but it needs a signed-in administrator session, and the SQL Editor has none. From the function text, `auth.uid()` should be empty there, so the function would raise "Unauthenticated request" (**UNVERIFIED:** not checked on a live project)` is empty there, so the function raises "Unauthenticated request"). So the first administrator is made directly:
     1. Find the account's user id: *Authentication → Users*, copy the id of the account that belongs to the person.
     2. In the SQL Editor (*New query*), run, with the id filled in:
        ```sql
