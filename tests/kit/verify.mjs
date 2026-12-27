@@ -43,6 +43,7 @@ const steps = [
   ["security:supabase-requests", () => tsTest("tests/security/supabase-requests.test.ts")],
   ["security:build-output", () => run(process.execPath, ["tests/security/build-output.test.mjs"])],
   ["security:faculty-policy", () => run(process.execPath, ["tests/security/faculty-policy.test.mjs"])],
+  ["security:answer-key", () => run(process.execPath, ["tests/security/answer-key.test.mjs"])],
   ["security:frame-headers", () => run(process.execPath, ["tests/security/frame-headers.test.mjs"])],
   ["content/registry", () => run(process.execPath, ["tests/content/run.mjs"])],
   ["progress", () => run(process.execPath, ["tests/progress/run.mjs"])],
