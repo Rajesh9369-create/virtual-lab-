@@ -51,9 +51,14 @@ What this guide does: connects the deployed app to a Supabase database, so that 
 
 8. **Redeploy.** Changing environment variables does not change a deployed build. Start a new production deployment after step 7.
 
-9. **Create the first administrator (developer step).** New accounts are always `STUDENT` (`handle_new_auth_user` in migration 0003). Roles are changed only by `set_profile_role(...)`, which runs only when an administrator is signed in. **The migrations do not say how the very first administrator is created.** A developer must do this under the database owner role and record the exact statement and its review. **UNVERIFIED / VERIFICATION_REQUIRED.**
+9. **Create the first administrator (developer step, database owner only).** New accounts are always `STUDENT` (`handle_new_auth_user`, migration 0003). Roles change only through `set_profile_role(p_user_id, p_role)` (migration 0003), and that function refuses any caller who is not already a signed-in `ADMIN` (`is_admin()`, migration 0002). It also refuses an administrator changing their own role. So it **cannot create the first administrator**. The first one needs a direct `update profiles set role = 'ADMIN' where user_id = '<the account's user id>';` run by the database owner in the SQL Editor, with the exact statement and its reviewer recorded. Do this once, and only for an account the owner has confirmed belongs to the person. **UNVERIFIED** on a live project. Later administrators can be added through `set_profile_role`, and an audit row (`profile_role_changed`) is written each time.
 
-10. **Assign faculty to students (developer step).** Faculty access is limited to rows in `faculty_assignments` (migration 0004). The table starts empty, and the app has **no screen** to create assignments. Assignments are created by an administrator in the database, as a developer-reviewed statement. The app has **no faculty dashboard**. Do not promise faculty use to anyone until this is built and tested.
+10. **Assign faculty to students (administrator, reviewed SQL).** Faculty access is limited to rows in `faculty_assignments` (migration 0004), and a faculty member can read a student's records only with such a row. The order matters:
+    1. Make the faculty member's account `FACULTY` with `set_profile_role` (signed in as an administrator, not as that person).
+    2. Insert the assignment: `insert into faculty_assignments (faculty_user_id, student_user_id, assigned_by) values ('<faculty user id>', '<student user id>', '<your admin user id>');`. The trigger `faculty_assignments_guard` rejects the row unless the faculty user is already `FACULTY`. A user cannot assign themselves (migration 0004, test F15).
+    3. Revoke by deleting the row. Access ends at once (test F16).
+
+   The app has **no screen** for either step, and **no faculty dashboard**. Record each assignment and its reason. Do not promise faculty use to anyone until this is built and tested on a live project.
 
 11. **Confirm that the app has left fail-closed mode.** Open the deployed site at `/#/signin`. The status panel must read **"Connected to Supabase"**. It must not read "Backend not configured" or "Development mode". The administrator page at `/#/admin` shows "Connected to Supabase PostgreSQL" in the same way. The labels come from `src/backend/index.ts` and `src/pages/SignIn.tsx`.
 
@@ -64,9 +69,9 @@ What this guide does: connects the deployed app to a Supabase database, so that 
 Run these on the live project, in order. Record the date and the result of each. Use test accounts only, never a real student's details.
 
 1. **Create a student.** On `/#/signin`, sign up with a test email and password. Check the profile row appears in the `profiles` table with role `STUDENT`. Expected: role `STUDENT`.
-2. **Create a faculty account.** Sign up a second test account, then have the first administrator change its role (step 9). Expected: role `FACULTY`. Confirm that no student-facing page changes for this account.
+2. **Create a faculty account.** Sign up a second test account, then have an administrator change its role with `set_profile_role` (step 10, part 1). Expected: role `FACULTY`. Confirm that no student-facing page changes for this account.
 3. **Confirm a student cannot read viva answer keys.** Signed in as the test student, run a query against `viva_questions` through the API (or the SQL Editor with `set role authenticated` and the student's JWT). Expected: `correct_answer` is refused with a permission error, and the other columns of `viva_questions` are readable. This is the behaviour migration 0005 grants (`supabase/migrations/0005_viva_answer_key_and_content_scope.sql`, section 1). **UNVERIFIED** until run on the live project.
-4. **Confirm faculty sees only assigned students.** Create one assignment (step 10) for the test faculty account and one test student. As the faculty account, read the student's learning records and then an unassigned student's records. Expected: the assigned student is visible and the other is not. **UNVERIFIED.** There is no app screen for this; test it with queries only.
+4. **Confirm faculty sees only assigned students.** Create one assignment (step 10, part 2) for the test faculty account and one test student. As the faculty account, read the student's learning records and then an unassigned student's records. Expected: the assigned student is visible and the other is not. **UNVERIFIED.** There is no app screen for this; test it with queries only.
 5. **Confirm a student sees only their own records.** As the test student, try to read another student's learning records. Expected: none returned.
 6. **Confirm sign-out works** and that public lab pages still open when signed out.
 
@@ -79,6 +84,7 @@ If any test fails, do not share the deployment with students. Report the failing
 - Any migration applied to a live Supabase project (including the order and the absence of errors).
 - The Supabase and Vercel interface labels in this guide (they change over time).
 - The test list above: none of it has been run against a live project.
-- Step 9 (first administrator) and step 10 (faculty assignments): no tested statement exists in the repository.
+- Step 9 (first administrator) and step 10 (faculty assignments): the statements above are checked against the function and trigger text only. No tested statement exists in the repository, and neither has been run on a live project.
+- Migration 0005's viva answer-key grant (test 3) is not covered by `rls_regression.sql`. See `supabase/tests/README.md`.
 - The migration regression file `supabase/tests/rls_regression.sql` was written for migrations 0001 to 0004. It has not been extended to cover 0005, and it needs a disposable local Supabase stack.
 - The repository has no server-side functions (`supabase/functions/` does not exist). Migration 0005 mentions "server-side scoring" for the service role. No such code exists in this repository.
