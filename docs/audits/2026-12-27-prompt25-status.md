@@ -35,6 +35,7 @@ Remaining element on every page: "Skip to content" (1×1 px), visually hidden un
 ## F-22 viva answer key
 
 - `tests/browser/viva-key-entry.ts` is test-only. It writes nothing to app state or storage.
+- Review result (2026-12-27): no file under `src/` imports `tests/` (grep). The key is bundled only by `tests/browser/viva-mastery.cjs`. It covers the Titration and Dilution banks only. It adds no new exposure: it reads the same `correct` flags that `src/data/viva.ts` already ships. `dist/index.html` contains 66 `correct:!0` flags.
 - The app grades viva answers in the browser, so the banks with correct-option flags ship in `dist/index.html`. Any student can read them in the page source. This is a limit of the browser-only, self-attested design. Not changed.
 
 ## F-19 bundle top 10 (measured by esbuild approximation)
