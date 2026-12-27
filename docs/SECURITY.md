@@ -7,7 +7,7 @@ architecture work, or separate approval.
 It does **not** claim the application is completely secure. It contains no secrets,
 credentials, project identifiers or configuration values.
 
-Last reviewed: 2026-12-20 (branch `arena/37bc2660-virtual-lab`).
+Last reviewed: 2026-12-27 (branch `arena/37bc2660-virtual-lab`, Prompt 28).
 
 ---
 
@@ -32,7 +32,7 @@ Last reviewed: 2026-12-20 (branch `arena/37bc2660-virtual-lab`).
 | 2 | Cross-site scripting prevention | IMPLEMENTED AND TESTED | No `innerHTML`, `dangerouslySetInnerHTML` or `srcDoc` in `src/`. External reference links pass through `safeExternalUrl` (https only), tested in `tests/security/safe-url.test.ts`. The CSP blocks an injected inline script (browser check, §5). Residual: style-src keeps `'unsafe-inline'` (§7). |
 | 3 | CSRF protection | NOT CURRENTLY APPLICABLE | Sessions use bearer tokens sent in the `Authorization` header by supabase-js, not cookies. The browser does not attach them automatically, so cross-site requests cannot use them. The app has no server endpoints and no cookie session. Revisit if HttpOnly cookies are adopted (§3). |
 | 4 | File upload safety | NOT CURRENTLY APPLICABLE | No upload, storage bucket or `type="file"` input exists. Future requirements in §8.1. |
-| 5 | Object-level authorization (faculty privacy) | IMPLEMENTED AND TESTED | Migration 0004 replaces the faculty-wide grant. Students access their own records. Faculty access only students with an explicit row in `faculty_assignments`. Administrators keep administrative access. Faculty lose all write and delete access to student records, and audit-log access. Enforced by PostgreSQL row-level security. Tested in `supabase/tests/rls_regression.sql` section 6 (23 checks, synthetic data, local PostgreSQL 17) and by a static check (`tests/security/faculty-policy.test.mjs`). Not yet run against hosted Supabase (§4). |
+| 5 | Object-level authorization (faculty privacy) | IMPLEMENTED AND TESTED | Migration 0004 replaces the faculty-wide grant. Students access their own records. Faculty access only students with an explicit row in `faculty_assignments`. Administrators keep administrative access. Faculty lose all write and delete access to student records, and audit-log access. Enforced by PostgreSQL row-level security. Migration 0005 also removes faculty read of `content_versions` (administrators only). Static checks: `tests/security/faculty-policy.test.mjs`, `tests/security/answer-key.test.mjs`. Earlier local PostgreSQL run of section 6 (23 checks) was recorded before 0005 and is not repeated for 0005. Not yet run against hosted Supabase (§4). |
 | 6 | Rate limiting | PROVIDER CONFIGURATION REQUIRED | Use the provider's own rate limits for sign-in, sign-up and password recovery (§4). The application implements no rate limiting of its own. Client-side throttling is not a security control. Application-level limits need a server-side component (§8.6). |
 | 7 | JWT and secret management | PROVIDER CONFIGURATION REQUIRED | Only the public project URL and anon key reach the browser (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`). A scan of tracked files for common secret patterns found none. The service-role key and database credentials must stay in provider or CI secret stores (§4). |
 | 8 | Password security | PROVIDER CONFIGURATION REQUIRED | Passwords go only to Supabase Auth, which hashes them. The app stores no password and performs no browser-side hashing. The minimum-length rule is a provider setting and must be confirmed there (§4). |
@@ -104,7 +104,13 @@ relevant provider and recorded by the operator. Do not paste values into this fi
 ### 4.2 Supabase project: API and database
 
 - **API CORS / allowed origins:** restrict to the production origin.
-- **Migrations:** apply `0001`, `0002`, `0003`, `0004` in that order, as a database owner.
+- **Migrations:** apply `0001`, `0002`, `0003`, `0004`, `0005` in that order, as a database owner.
+  Migration 0005 (`0005_viva_answer_key_and_content_scope.sql`) is not yet run on any Supabase project:
+  it revokes table-level reads of `viva_questions` from `anon` and `authenticated` and grants the
+  other columns (not `correct_answer`); adds `viva_answer_key(p_experiment_id)` for faculty and
+  administrators (`is_faculty()`); and limits `content_versions` reads to administrators. Its
+  behaviour depends on Supabase's default grants, which were not checked on a live project.
+  The service role is not affected by these revokes and must be used for server-side scoring.
   Migration 0003 creates a trigger on `auth.users` and needs owner privileges.
   Migration 0004 is additive and does not change student data.
 - **Faculty assignments (migration 0004):** the `faculty_assignments` table starts
@@ -168,7 +174,9 @@ Headless Chromium for browser tests.
 | `tests/security/session-storage.test.ts` | 7/7 |
 | `tests/security/supabase-requests.test.ts` (real supabase-js, intercepted HTTP) | 13/13 |
 | `tests/security/faculty-policy.test.mjs` (static, migration 0004) | 8/8 |
-| `supabase/tests/rls_regression.sql` on a clean install (0001→0004 from scratch) | 51/51 |
+| `supabase/tests/rls_regression.sql` on a clean install (0001→0004 from scratch) — recorded in an earlier session, not re-run in Prompt 28 | 51/51 (earlier) |
+| `tests/security/answer-key.test.mjs` (static SQL text, migration 0005; not run on a live database) | 14/14 |
+| `tests/security/adapter-columns.test.mjs` (static: every explicit select column in `supabaseAdapter.ts` exists in the migrations) | 13/13 |
 | Same suite after upgrading a seeded database (0001→0003, seeded, then 0004) | 51/51 |
 | Upgrade preservation: checksums of profiles, attempts, credits, audit logs, experiments, before and after 0004 | Identical |
 | 0004 applied twice (idempotency) | No error |
@@ -239,7 +247,7 @@ them. A plain PostgreSQL server does not.
 - **Styles:** the CSP allows `'unsafe-inline'` for styles. React style attributes and
   the single-file build need it. Scripts are restricted by hash.
 - **sessionStorage:** readable by script on the origin (§3).
-- **Learning progress on the device:** the progress store (`pvl.student-progress.v1`)
+- **Learning progress on the device:** the progress store (`pvl.student-progress.v2`; the older `v1` key is left unchanged)
   holds learning events in browser `localStorage`. It has no user identifiers, but it
   stays on a shared device after sign-out. Consider clearing it on sign-out in a later
   change.
@@ -250,9 +258,12 @@ them. A plain PostgreSQL server does not.
   `auth.users` were not tested on hosted Supabase.
 - **Dependency advisories:** `npm audit` reported zero at the time of check. New
   advisories appear over time. Re-run the audit before each release.
-- **Faculty and content history:** `content_versions_read_own` still lets faculty read
-  content version history. It holds no student records, so migration 0004 leaves it
-  unchanged. Confirm this is intended.
+- **Viva answer flags in the browser build:** the viva banks in `src/data/viva.ts` and
+  `src/data/beerLambert.ts` carry correct-option flags, and these ship in the static build
+  (finding F-22). Migration 0005 limits database reads, but it cannot hide flags that are
+  already in the page. Viva and mastery results are self-check evidence only.
+- **Content history:** `content_versions` snapshots can hold a viva question's answer key.
+  Migration 0005 limits reads to administrators (earlier, faculty could read them).
 - **Browser coverage:** the browser checks ran in headless Chromium at a desktop
   viewport. They are not device tests.
 - **Client-side admin gate:** the admin page checks the role in the browser for

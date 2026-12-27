@@ -552,14 +552,24 @@ export function createSupabaseBackend(
       ];
 
       for (const { table, type } of tables) {
-        const { data, error } = await client
-          .from(table)
-          .select("id, title, content_status, version");
+        // viva_questions has no title column; its prompt is question_text.
+        const columns =
+          table === "viva_questions"
+            ? "id, question_text, content_status, version"
+            : "id, title, content_status, version";
+        const { data, error } = await client.from(table).select(columns);
         if (error) continue;
-        for (const r of data ?? []) {
+        const rows = (data ?? []) as Array<{
+          id: string;
+          title?: string | null;
+          question_text?: string | null;
+          content_status: string;
+          version?: number | null;
+        }>;
+        for (const r of rows) {
           out.push({
             id: r.id,
-            title: r.title ?? r.id,
+            title: r.title ?? r.question_text ?? r.id,
             entityType: type,
             contentStatus: r.content_status as ContentStatus,
             version: r.version ?? 1,
