@@ -215,13 +215,11 @@ for (let i = 0; i < CARDS.length; i++) {
   }
 }
 
-// c. One Tab pass over the nine cards in order.
+// c. Focus ring on a card (own page, so the Tab starting point is clean).
 {
   const { browser, page } = await launch({ width: 390, height: 844 });
   try {
     await openHome(page);
-    await page.evaluate(() => document.activeElement?.blur());
-    // Focus ring on a card: the site's ember 2px outline, drawn inside the card.
     await tabToCard(page, 0);
     const ring = await page.evaluate(() => {
       const s = getComputedStyle(document.activeElement);
@@ -230,6 +228,16 @@ for (let i = 0; i < CARDS.length; i++) {
     record("all", "focus ring on a card is the site ember outline, inside the card",
       ring.style === "solid" && ring.width === "2px" && ring.offset === "-4px",
       `${ring.style} ${ring.width} offset ${ring.offset} ${ring.color}`);
+  } finally {
+    await browser.close();
+  }
+}
+
+// d. One Tab pass over the nine cards in order (own page, from the top of the homepage).
+{
+  const { browser, page } = await launch({ width: 390, height: 844 });
+  try {
+    await openHome(page);
     await page.evaluate(() => document.activeElement?.blur());
     const order = [];
     for (let p = 0; p < 500 && order.length < CARDS.length; p++) {
@@ -244,7 +252,7 @@ for (let i = 0; i < CARDS.length; i++) {
   }
 }
 
-// d. Geometry and overflow at 390.
+// e. Geometry and overflow at 390.
 {
   const { browser, page } = await launch({ width: 390, height: 844 });
   try {
