@@ -372,4 +372,88 @@ select pg_temp.expect('AD5 administrator can create an assignment for a FACULTY 
        values ('33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222', '44444444-4444-4444-4444-444444444444')$q$)));
 
 
+-- ---------------------------------------------------------------------
+-- 7. Migration 0005: viva answer key, content_versions, audit, progress.
+--    Added 2026-12-27 (Prompt 30 Part C). WRITTEN, NOT RUN: no PostgreSQL
+--    in the sandbox that wrote it. Run only on a disposable local stack.
+--    Section 7 relies on the rows and assignments created above:
+--    F -> B is assigned (AD5); F -> A was revoked (F16).
+-- ---------------------------------------------------------------------
+
+insert into viva_questions (id, experiment_id, concept_id, question_type, question_text, options, correct_answer, content_status)
+  values ('viva-rls-synthetic', 'exp-rls-synthetic', 'synthetic-concept', 'short-answer',
+          'Synthetic question text', '[]'::jsonb, 'SYNTHETIC-KEY-VALUE', 'PUBLISHED')
+  on conflict do nothing;
+
+insert into content_versions (entity_type, entity_id, version, changed_by, snapshot)
+  values ('viva_question', 'viva-rls-synthetic', 1, '44444444-4444-4444-4444-444444444444',
+          '{"correct_answer":"SYNTHETIC-KEY-VALUE"}'::jsonb)
+  on conflict do nothing;
+
+-- V1 student can read the question text (granted column)
+select pg_temp.expect('V1 student reads viva question_text',
+  (select ok and affected = 1 from pg_temp.try_as('authenticated', '11111111-1111-1111-1111-111111111111',
+    $q$select question_text from viva_questions where id = 'viva-rls-synthetic'$q$)));
+
+-- V2 student cannot read the answer key column
+select pg_temp.expect('V2 student CANNOT select viva_questions.correct_answer',
+  (select not ok and state = '42501' from pg_temp.try_as('authenticated', '11111111-1111-1111-1111-111111111111',
+    $q$select correct_answer from viva_questions where id = 'viva-rls-synthetic'$q$)));
+
+-- V3 select * is refused for students (it includes correct_answer)
+select pg_temp.expect('V3 student CANNOT select * from viva_questions',
+  (select not ok and state = '42501' from pg_temp.try_as('authenticated', '11111111-1111-1111-1111-111111111111',
+    $q$select * from viva_questions$q$)));
+
+-- V4 anonymous callers cannot read the answer key column
+select pg_temp.expect('V4 anonymous caller CANNOT select correct_answer',
+  (select not ok and state = '42501' from pg_temp.try_as('anon', null,
+    $q$select correct_answer from viva_questions$q$)));
+
+-- V5 student cannot use the named answer-key function
+select pg_temp.expect('V5 student CANNOT call viva_answer_key',
+  (select not ok and state = '42501' from pg_temp.try_as('authenticated', '11111111-1111-1111-1111-111111111111',
+    $q$select * from viva_answer_key('exp-rls-synthetic')$q$)));
+
+-- V6 assigned faculty member can use the named answer-key function
+select pg_temp.expect('V6 faculty CAN call viva_answer_key',
+  (select ok and affected >= 1 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select * from viva_answer_key('exp-rls-synthetic')$q$)));
+
+-- V7 administrator can use the named answer-key function
+select pg_temp.expect('V7 administrator CAN call viva_answer_key',
+  (select ok and affected >= 1 from pg_temp.try_as('authenticated', '44444444-4444-4444-4444-444444444444',
+    $q$select * from viva_answer_key('exp-rls-synthetic')$q$)));
+
+-- V8 faculty cannot read audit logs (re-checked for 0005)
+select pg_temp.expect('V8 faculty CANNOT read audit_logs',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from audit_logs$q$)));
+
+-- V9 faculty cannot read the content_versions snapshot (narrowed to ADMIN in 0005)
+select pg_temp.expect('V9 faculty CANNOT read content_versions snapshots',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from content_versions$q$)));
+
+-- V10 administrator keeps content_versions access
+select pg_temp.expect('V10 administrator reads content_versions',
+  (select ok and affected >= 1 from pg_temp.try_as('authenticated', '44444444-4444-4444-4444-444444444444',
+    $q$select 1 from content_versions$q$)));
+
+-- V11 faculty sees the progress of an ASSIGNED student (B, via AD5) ...
+select pg_temp.expect('V11 faculty reads progress of ASSIGNED student B',
+  (select ok and affected >= 1 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from experiment_attempts where user_id = '22222222-2222-2222-2222-222222222222'$q$)));
+
+-- V12 ... and not the progress of an UNASSIGNED student (A, revoked at F16)
+select pg_temp.expect('V12 faculty CANNOT read progress of UNASSIGNED student A',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '33333333-3333-3333-3333-333333333333',
+    $q$select 1 from experiment_attempts where user_id = '11111111-1111-1111-1111-111111111111'$q$)));
+
+-- V13 a student cannot read another student's rows (progress)
+select pg_temp.expect('V13 student A CANNOT read student B experiment_attempts',
+  (select ok and affected = 0 from pg_temp.try_as('authenticated', '11111111-1111-1111-1111-111111111111',
+    $q$select 1 from experiment_attempts where user_id = '22222222-2222-2222-2222-222222222222'$q$)));
+
+
 rollback;
