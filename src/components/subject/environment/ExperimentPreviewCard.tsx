@@ -155,7 +155,7 @@ export default function ExperimentPreviewCard({
   }
   return (
     <LabEntryLink
-      href={withScope(experimentPath(experiment), scope)}
+      href={`#${withScope(experimentPath(experiment), scope)}`}
       label={experiment.title}
       className={`${shell} hover:-translate-y-1 hover:border-ink/25 hover:shadow-[0_24px_40px_-28px_rgba(29,27,26,0.45)]`}
     >

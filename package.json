@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "verify": "node tests/kit/verify.mjs",
-    "verify:browser": "node tests/kit/verify-browser.mjs"
+    "verify:browser": "node tests/kit/verify-browser.mjs",
+    "verify:smoke": "node tests/kit/smoke-five-labs.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.109.0",
