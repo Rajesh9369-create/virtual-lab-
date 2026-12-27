@@ -1,0 +1,21 @@
+{
+  "_testData": true,
+  "_notice": "TEST FIXTURE ONLY. Never loaded into the app. Not an official record.",
+  "format": "pvl-curriculum-import/1",
+  "entries": [
+    {
+      "id": "test-entry-001",
+      "code": "TEST-EXP-001",
+      "title": "TEST DATA: placeholder experiment entry",
+      "parentCourseCode": "BP107P",
+      "sourceDocumentId": "pci-bpharm-2016-17",
+      "sourcePage": null,
+      "verification": "SOURCE VERIFICATION REQUIRED",
+      "reviewer": null,
+      "reviewDate": null,
+      "engineCategory": null,
+      "implementation": "PLANNED",
+      "linkedAppExperimentId": null
+    }
+  ]
+}
