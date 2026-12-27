@@ -91,6 +91,29 @@ test("duplicate medication review is routable by slug and links both ways", () =
   assert.equal(PRESENTATION["sim-clinical-medication-review"]?.related?.slug, "medication-review-activity");
 });
 
+test("exact registry and Lab counts reconcile with the inventory doc", () => {
+  const vis = (v: string) => EXPERIMENTS.filter((e) => PRESENTATION[e.id]?.visibility === v).length;
+  assert.equal(EXPERIMENTS.length, 14, "registry records");
+  assert.equal(vis("listed"), 12, "listed");
+  assert.equal(vis("duplicate"), 1, "duplicate");
+  assert.equal(vis("development"), 1, "development");
+  assert.equal(PUBLIC_LIBRARY.length, 15, "public library entries");
+  assert.equal(PUBLIC_LIBRARY.filter((e) => e.status === "AVAILABLE").length, 12, "Lab: available now");
+  assert.equal(PUBLIC_LIBRARY.filter((e) => e.status === "PLANNED").length, 3, "Lab: planned");
+});
+
+test("Beer–Lambert is a general educational simulation with no programme link", () => {
+  const id = "exp-beer-lambert-calibration";
+  const e = EXPERIMENTS.find((x) => x.id === id);
+  assert.ok(e, "registered");
+  assert.equal(e!.source.status, "NON_IP_EDUCATIONAL");
+  assert.equal(e!.yearNumber, 0, "no programme year");
+  assert.equal(e!.subjectId, "general-laboratory");
+  assert.equal(PRESENTATION[id]?.kind, "educational-simulation");
+  assert.equal(PRESENTATION[id]?.visibility, "listed");
+  assert.equal(PUBLIC_LIBRARY.filter((x) => x.experiment?.id === id).length, 1);
+});
+
 test("development demonstration is not routable", () => {
   assert.equal(findExperiment("framework-preview"), undefined);
 });
