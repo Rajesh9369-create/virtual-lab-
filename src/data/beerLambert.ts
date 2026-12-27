@@ -115,12 +115,31 @@ const VIVA: { question: VivaQuestion; sourceIds: string[] }[] = [
   },
   {
     question: q({
+      id: "viv-bl-stray",
+      type: "MULTIPLE_CHOICE",
+      difficulty: "UNDERSTANDING",
+      prompt: "At higher analyte concentration, how does stray radiation change the measured absorbance?",
+      concept: "Stray radiation",
+      explanation:
+        "The source states that at higher concentration less light passes the sample, so stray radiation makes the absorbance smaller than expected: a negative deviation from Beer's law.",
+      visual: "graph",
+      options: [
+        { id: "o1", text: "It makes the absorbance smaller than expected", correct: true },
+        { id: "o2", text: "It makes the absorbance larger than expected" },
+        { id: "o3", text: "It has no effect at any concentration" },
+        { id: "o4", text: "It makes the absorbance exactly zero" },
+      ],
+    }),
+    sourceIds: ["src-lt-beer"],
+  },
+  {
+    question: q({
       id: "viv-bl-unknown",
       type: "MULTIPLE_CHOICE",
       difficulty: "APPLICATION",
       prompt: "Using the calibration form y = b0 + b1x, how is the unknown concentration x found from a measured signal y?",
       concept: "Unknown from the calibration line",
-      explanation: "Rearranging y = b0 + b1x gives x = (y − b0)/b1.",
+      explanation: "Rearranging the calibration form y = b0 + b1x (source 2, eq. 5.4.2) gives x = (y − b0)/b1. This is algebra on the source's form; the source does not state this formula directly.",
       visual: "graph",
       options: [
         { id: "o1", text: "x = (y − b0) / b1", correct: true },
@@ -242,14 +261,14 @@ export const BEER_LAMBERT_DEFINITION: ExperimentDefinition = {
       id: "src-lt-beer",
       title: "LibreTexts, Instrumental Analysis, 13.2: Beer's Law",
       url: BL_SOURCE_LT_BEER,
-      supports: "A = εbC; straight plot through origin with slope εb; linearity only at low concentration; particle interaction and refractive index at high concentration.",
+      supports: "A = εbC; straight plot through origin with slope εb; Beer's law a limiting law valid at low concentration; at high concentration particle interaction can change absorptivity and refractive index can change; stray radiation makes absorbance smaller than expected at higher concentration (negative deviation); polychromatic light gives a deviation.",
       status: "ACADEMIC_REFERENCE",
     },
     {
       id: "src-harvey-reg",
       title: "LibreTexts, Harvey, 5.4: Linear Regression and Calibration Curves",
       url: BL_SOURCE_HARVEY_REG,
-      supports: "Slope and intercept equations; calibration form y = b0 + b1x; uncorrected constant error biases the calibration.",
+      supports: "Calibration form (eq. 5.4.2); slope (5.4.4), intercept (5.4.5), standard deviation about regression (5.4.6); uncorrected constant error makes apparent calibration values differ from true values.",
       status: "ACADEMIC_REFERENCE",
     },
   ],

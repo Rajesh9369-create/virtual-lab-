@@ -33,7 +33,9 @@ export const BL_SIM = {
   /**
    * SIMULATION PARAMETER (illustrative model choice, not taken from any source).
    * Reduces absorbance more at higher ε·b·C to show a departure from linearity.
-   * A = εbC − κ(εbC)². No source gives this value.
+   * A = εbC − κ(εbC)². No source gives this value. The source attributes high-
+   * concentration departures to particle interaction and to stray radiation; this
+   * term does not represent either mechanism separately.
    */
   curvatureKappa: 0.15,
   /**
