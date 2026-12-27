@@ -326,10 +326,16 @@ export function TitrationResult({
               </p>
               <div className="mt-4 space-y-2 text-xs leading-relaxed text-smoke" data-titration-check>
                 <p>{CHECK_TEXT[assessment.code]}</p>
-                {assessment.expectedFromReadings !== null && (
+                {assessment.code === "correct" ? (
                   <p className="font-mono text-[11px]">
-                    Hint: recalculate c = M(base) × V(base) ÷ V(acid) from your own readings.
+                    Reference concentration: {model.analyte.concentration.toPrecision(4)} mol/L
                   </p>
+                ) : (
+                  assessment.expectedFromReadings !== null && (
+                    <p className="font-mono text-[11px]">
+                      Hint: recalculate c = M(base) × V(base) ÷ V(acid) from your own readings.
+                    </p>
+                  )
                 )}
                 {endpointOffset !== null && (
                   <p>

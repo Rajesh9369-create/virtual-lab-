@@ -402,4 +402,29 @@ test("vessel sizes are only the three graduated flasks; 150 mL and 200 mL are no
   assert.equal(nearestVessel(model, 150), 100);
 });
 
+test("messages: wrong answers print no reference volume (answer reveal)", () => {
+  const target = { targetConcentration: 0.2, finalVolume: 50 };
+  const r = requiredAliquot(model, target.targetConcentration, target.finalVolume);
+  const ref = r.toFixed(2);
+  const ok = { transferred: r, madeUp: true, achievedConcentration: target.targetConcentration };
+
+  // Arithmetic error: a wrong aliquot is described by direction only.
+  const high = assessDilution(model, target, String(r + 2), ok);
+  assert.equal(high.maths, "ARITHMETIC_ERROR");
+  assert.ok(!high.mathsMessage.includes(ref), high.mathsMessage);
+  assert.match(high.mathsMessage, /higher than the formula gives/);
+  const low = assessDilution(model, target, String(r - 2), ok);
+  assert.match(low.mathsMessage, /lower than the formula gives/);
+
+  // Conceptual error: the diluent volume is named, not the aliquot.
+  const diluent = assessDilution(model, target, String(target.finalVolume - r), ok);
+  assert.equal(diluent.maths, "CONCEPTUAL_ERROR");
+  assert.ok(!diluent.mathsMessage.includes(ref), diluent.mathsMessage);
+
+  // Measurement error: no reference volume in the message.
+  const off = assessDilution(model, target, String(r), { ...ok, transferred: r * 1.2, achievedConcentration: 0.24 });
+  assert.equal(off.measurement, "MEASUREMENT_ERROR");
+  assert.ok(!off.measurementMessage.includes(ref), off.measurementMessage);
+});
+
 runAll();
