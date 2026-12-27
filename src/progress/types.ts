@@ -184,8 +184,42 @@ export interface PracticalEvidence {
   creditable: boolean;
 }
 
+/**
+ * Teach Back (v1, text only). Separate from credit, mastery and the viva: nothing
+ * here changes them. `transcript` is typed text for now. `modality` is reserved so that
+ * voice can fill the same shape later (voice is not implemented).
+ */
+export interface TeachBackTurn {
+  speaker: "junior" | "student";
+  text: string;
+  modality: "typed";
+}
+
+export interface TeachBackReview {
+  questionId: string;
+  /** Key points shown to the student (source-supported only). */
+  shownKeyPointIds: string[];
+  /** Key points the student ticked as covered. Self-reported, not checked. */
+  tickedKeyPointIds: string[];
+}
+
+export interface TeachBackRecord {
+  kind: "teach-back";
+  id: string;
+  /** Launch context (programme scope). Required: records without it are dropped. */
+  context: ProgressScope;
+  experimentId: string;
+  timestamp: number;
+  /** Always true: this is a self-review, never a graded answer. */
+  selfReview: true;
+  turns: TeachBackTurn[];
+  reviews: TeachBackReview[];
+}
+
 export interface StudentProgress {
   events: LearningEvent[];
+  /** Teach Back self-reviews. Optional in older saves (missing means none). */
+  teachBack: TeachBackRecord[];
   mastery: Record<string, MasteryRecord>;
   /** Completed viva runs (history) plus legacy records. */
   vivas: VivaResultRecord[];
@@ -202,6 +236,7 @@ export interface StudentProgress {
 
 export const EMPTY_PROGRESS: StudentProgress = {
   events: [],
+  teachBack: [],
   mastery: {},
   vivas: [],
   assessmentInProgress: {},

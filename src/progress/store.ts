@@ -20,7 +20,9 @@ import {
   type LearningEventType,
   type PracticalEvidence,
   type StudentProgress,
+  type TeachBackRecord,
 } from "./types";
+import { TEACH_BACK_CAP } from "./teachBack";
 import type { VivaScore } from "../engine/viva";
 import {
   applyGatedVivaRun,
@@ -238,6 +240,35 @@ export function recordViva(input: RecordVivaInput) {
       wrongQuestionIds: input.wrongQuestionIds,
     })
   );
+}
+
+export interface RecordTeachBackInput {
+  scope: ProgressScope;
+  experimentId: string;
+  turns: TeachBackRecord["turns"];
+  reviews: TeachBackRecord["reviews"];
+}
+
+/** Save one Teach Back self-review in one scope. Does not touch credit, mastery or the viva. */
+export function recordTeachBack(input: RecordTeachBackInput) {
+  const now = Date.now();
+  updateScope(input.scope, (current) => {
+    const record: TeachBackRecord = {
+      kind: "teach-back",
+      id: `${now}-tb-${input.experimentId}`,
+      context: input.scope,
+      experimentId: input.experimentId,
+      timestamp: now,
+      selfReview: true,
+      turns: input.turns,
+      reviews: input.reviews,
+    };
+    return {
+      ...current,
+      teachBack: [record, ...(current.teachBack ?? [])].slice(0, TEACH_BACK_CAP),
+      lastActivity: now,
+    };
+  });
 }
 
 /** Store the practical evidence of the attempt on screen, within one scope. */

@@ -76,6 +76,7 @@ import { referencesForExperiment } from "../../data/references";
 import type { VivaScore } from "../../engine/viva";
 import StageIntroduction from "./StageIntroduction";
 import StageBench from "./StageBench";
+import TeachBackPanel from "../teachback/TeachBackPanel";
 import {
   StageAssessment,
   StageCalculate,
@@ -1430,6 +1431,7 @@ export default function ExperimentShell({
                   window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
                 }}
               />
+              <TeachBackPanel scope={scope} experimentId={experiment.id} />
             </>
           ) : dilution && dilutionAssessment ? (
             <>
@@ -1460,6 +1462,7 @@ export default function ExperimentShell({
                   window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
                 }}
               />
+              <TeachBackPanel scope={scope} experimentId={experiment.id} />
             </>
           ) : immersiveLab ? (
             <LabResult

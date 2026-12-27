@@ -396,9 +396,10 @@ test("unvalidated calculation evidence is never recorded as success", () => {
   // The engine checks calculation FORMAT only, not the value against a reference.
   // Progress therefore carries no calculation-success field, and a viva score
   // never supplies one. Only procedure and assessment evidence are stored.
+  // Teach Back is a self-review store: it is listed here and never counts as evidence.
   const p = applyProcedureCompleted(EMPTY_PROGRESS, "synthetic-experiment", baseNow);
   const keys = Object.keys(p).sort();
-  assert.deepEqual(keys, ["assessmentInProgress", "events", "experimentStages", "lastActivity", "mastery", "practicalEvidence", "procedureCompleted", "vivas"].sort());
+  assert.deepEqual(keys, ["assessmentInProgress", "events", "experimentStages", "lastActivity", "mastery", "practicalEvidence", "procedureCompleted", "teachBack", "vivas"].sort());
   assert.ok(!JSON.stringify(p).includes("calculation"), "no calculation success is stored");
 });
 

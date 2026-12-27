@@ -13,7 +13,7 @@ if (!existsSync(esbuild)) {
   process.exit(1);
 }
 const dir = mkdtempSync(join(tmpdir(), "progress-"));
-for (const name of ["scoped-progress", "revision"]) {
+for (const name of ["scoped-progress", "revision", "teach-back"]) {
   const out = join(dir, `${name}.cjs`);
   execFileSync(
     esbuild,

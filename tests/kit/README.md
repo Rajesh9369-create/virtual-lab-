@@ -6,3 +6,4 @@
 - `static-server.mjs`: serves a built directory on 0.0.0.0 with `no-store`, for preview sync.
 - `verify.mjs` / `verify-browser.mjs`: entry points for the two npm scripts.
 - TypeScript security tests are bundled with esbuild and run with node; no `tsx` dependency.
+- `teach-back.mjs`: Teach Back v1 at 390 px. Dilution result shows the self-review, saves one record, and credit, practical evidence and viva history are unchanged. Needs the same PUPPETEER_CORE / CHROMIUM_PKG / LD_LIBRARY_PATH as the other browser checks. Run by hand, not in `verify:browser`.

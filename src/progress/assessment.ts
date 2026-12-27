@@ -400,8 +400,23 @@ export function normaliseProgress(raw: unknown): StudentProgress {
     }
   }
 
+  /* Teach Back: keep only well-formed records that carry a programme scope. */
+  const teachBack = Array.isArray(p.teachBack)
+    ? (p.teachBack as Array<Record<string, unknown>>).filter(
+        (r) =>
+          r &&
+          r.kind === "teach-back" &&
+          isStr(r.id) &&
+          isStr(r.experimentId) &&
+          (r.context === "bpharm" || r.context === "pharmd" || r.context === "general-lab") &&
+          Array.isArray(r.turns) &&
+          Array.isArray(r.reviews)
+      ) as unknown as StudentProgress["teachBack"]
+    : [];
+
   return {
     events,
+    teachBack,
     mastery,
     vivas,
     assessmentInProgress,
