@@ -21,12 +21,20 @@ import {
 } from "../engine/titration";
 import type { TitrationModel } from "../engine/types";
 import type { DilutionAssessment } from "../engine/dilution";
+import {
+  BEER_LAMBERT_EXPERIMENT_ID,
+  classifyBeerLambert,
+  type LearnerRecord,
+} from "../engine/beerLambert";
 import type { PracticalEvidence } from "./types";
 
 /** Experiments whose completion and mastery depend on validated practical evidence. */
 export const PRACTICAL_EXPERIMENT_IDS: readonly string[] = [
   "exp-acid-base-titration",
   "exp-solution-preparation-dilution",
+  /* Credit-gated educational calibration: NOT a prescribed practical. Listed here
+     so that its mastery can only come from creditable evidence through this gate. */
+  BEER_LAMBERT_EXPERIMENT_ID,
 ];
 
 export function isPracticalExperiment(experimentId: string): boolean {
@@ -143,6 +151,38 @@ export function dilutionEvidence(
     calculationValidated,
     measurementCode: assessment.measurement.toLowerCase(),
     calculationCode: assessment.maths.toLowerCase(),
+    creditable: procedureComplete && measurementValidated && calculationValidated,
+  };
+}
+
+/**
+ * Beer–Lambert calibration: the measurement (blank before reading) and the
+ * calculation (typed slope and unknown, plus the conceptual choice) are each
+ * validated. Calculation is validated only when arithmetic AND conceptual pass.
+ */
+export function beerLambertEvidence(
+  experimentId: string,
+  now: number,
+  procedureComplete: boolean,
+  record: LearnerRecord
+): PracticalEvidence {
+  const r = classifyBeerLambert(record);
+  const calculationValidated = r.arithmetic.validated && r.conceptual.validated;
+  const measurementValidated = r.measurement.validated;
+  const calculationCode =
+    r.arithmetic.code !== "correct"
+      ? r.arithmetic.code
+      : r.conceptual.code !== "correct"
+        ? r.conceptual.code
+        : "correct";
+  return {
+    experimentId,
+    recordedAt: now,
+    procedureComplete,
+    measurementValidated,
+    calculationValidated,
+    measurementCode: r.measurement.code,
+    calculationCode,
     creditable: procedureComplete && measurementValidated && calculationValidated,
   };
 }

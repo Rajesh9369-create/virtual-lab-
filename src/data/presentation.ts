@@ -70,6 +70,9 @@ export const PRESENTATION: Record<string, ExperimentPresentation> = {
   "act-dispensing": { kind: "clinical-learning-activity", visibility: "listed" },
   "act-medication-error": { kind: "clinical-learning-activity", visibility: "listed" },
   "exp-framework-preview": { kind: "technology-demonstration", visibility: "development" },
+  /* Beer–Lambert calibration: engine and definition only. No screen yet (Prompt 24C),
+     not in EXPERIMENTS, so it is not routable and not listed. */
+  "exp-beer-lambert-calibration": { kind: "educational-simulation", visibility: "development" },
 };
 
 const KIND_LABEL: Record<PresentationKind, string> = {
