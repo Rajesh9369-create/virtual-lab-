@@ -350,7 +350,7 @@ function ScopedProgressView({ scope }: { scope: ProgressScope }) {
                   : 0
               }
               colour="#17B47C"
-              label="Mastery"
+              label="Self-attested, this device"
               value={`${summary.conceptsMastered}`}
               sub={`of ${summary.conceptsSeen} concepts seen`}
             />

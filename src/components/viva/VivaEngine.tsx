@@ -343,10 +343,10 @@ export default function VivaEngine({
                 style={{ color: theme.panel.dim }}
               >
                 {score.completion !== "COMPLETE"
-                  ? "Not a completed assessment. Answer every question to complete it."
+                  ? "Not a completed self-check. Answer every question to complete it."
                   : practicalNotCredited
-                    ? "Not counted toward completion: this attempt's measurement and calculation are not both validated yet. Repeat the practical and take the viva again. Nothing has been recorded as a completed assessment."
-                    : "Recorded on this device as a completed assessment. A retake is saved as a separate attempt and does not change your first-attempt answers."}
+                    ? "Not counted toward completion: this attempt's measurement and calculation are not both validated yet. Repeat the practical and take the viva again. Nothing has been recorded as a completed self-check."
+                    : "Recorded on this device as a completed self-check. A retake is saved as a separate attempt and does not change your first-attempt answers."}
               </p>
               {labelNote ? (
                 <p className="mt-2 text-[10.5px] leading-relaxed" style={{ color: theme.panel.dim }} data-bl-mastery-label>

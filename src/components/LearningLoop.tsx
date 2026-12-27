@@ -25,7 +25,7 @@ export default function LearningLoop() {
           index="01"
           eyebrow="Learning Experience"
           title="A loop, not a lecture."
-          copy="Every topic moves through the same disciplined cycle — the way science is actually practiced. Seven stages, repeated from first curiosity to defended mastery."
+          copy="Every topic moves through the same disciplined cycle — the way science is actually practiced. Seven stages, repeated from first curiosity to self-attested mastery."
         />
 
         {/* Horizontal sequence — desktop */}

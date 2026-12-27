@@ -188,7 +188,8 @@ export function TitrationInterpret({
 
 const CHECK_TEXT: Record<TitrationAssessmentCode, string> = {
   incomplete: "Complete the calculation to check it against your readings.",
-  "invalid-input": "The entered values are not valid for this check. Use positive numbers.",
+  "invalid-input":
+    "Some working values are empty or not valid. Press \"Insert recorded values\" on the Calculate step, or enter your values there, then check again. Values must be positive numbers.",
   correct:
     "Correct: the arithmetic follows from your readings, and the readings agree with the simulation reference within the educational tolerance.",
   "calculation-error":

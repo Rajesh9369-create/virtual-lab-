@@ -1445,7 +1445,7 @@ export default function ExperimentShell({
                 theme={theme}
                 calculated={[
                   {
-                    label: "Your aliquot (typed, assessed)",
+                    label: "Your aliquot (typed, self-checked)",
                     value:
                       dilutionAssessment.studentAliquot !== null
                         ? `${dilutionAssessment.studentAliquot} mL`

@@ -399,8 +399,8 @@ async function run() {
       check("no completed run is stored", runsFor(st, id).length === 0, `runs=${runsFor(st, id).length}`);
       check("no concept mastery is stored", !conceptKeysFor(key).some((c) => (st.mastery || {})[c]), JSON.stringify(Object.keys(st.mastery || {})));
       check("complete viva is held as in-progress evidence", (st.assessmentInProgress || {})[id]?.completion === "INCOMPLETE");
-      check("student is told the viva is not counted", /not counted|Not counted|not a completed assessment|Not a completed/i.test(shown), shown.slice(shown.search(/viva complete/i), shown.search(/viva complete/i) + 220));
-      check("screen does not claim the result was recorded", !/Recorded on this device as a completed assessment/.test(shown), "");
+      check("student is told the viva is not counted", /not counted|Not counted|not a completed self-check|Not a completed self-check|Not a completed/i.test(shown), shown.slice(shown.search(/viva complete/i), shown.search(/viva complete/i) + 220));
+      check("screen does not claim the result was recorded", !/Recorded on this device as a completed (self-check|assessment)/.test(shown), "");
     });
 
     /* 2. Correct practical, incomplete viva. */

@@ -90,7 +90,7 @@ function ProgrammeHome() {
       <Hero
         eyebrow="B.Pharm · Bachelor of Pharmacy"
         title="Eight Semesters. Four Years"
-        copy="The B.Pharm programme, organised by year and semester. Each course opens with its official code, its verified credits and its source."
+        copy="The B.Pharm programme, organised by year and semester. Each course opens with its official code, its credits as stated in the source, and that source."
       />
       <ProgrammeSwitch current="bpharm" />
       <StatusNote />
