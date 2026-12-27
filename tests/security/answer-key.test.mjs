@@ -18,9 +18,17 @@ const viva = m1.slice(m1.indexOf('create table viva_questions'));
 const vivaCols = [...viva.slice(0, viva.indexOf(');')).matchAll(/^\s{2}(\w+)\s/gm)].map((m) => m[1]);
 
 const checks = [
-  ['0005 exists and is the only new migration', () => {
+  ['migration set is exactly 0001-0006 (0006 added 2026-12-27; no other file)', () => {
     assert.ok(m5, 'missing 0005');
-    assert.equal(files.length, 5, `expected 5 migrations, found ${files.length}`);
+    const expected = [
+      '0001_initial_schema.sql',
+      '0002_rls_policies.sql',
+      '0003_account_permissions.sql',
+      '0004_faculty_assignment_privacy.sql',
+      '0005_viva_answer_key_and_content_scope.sql',
+      '0006_audited_admin_helpers.sql',
+    ];
+    assert.deepEqual(files, expected, `unexpected migration set: ${files.join(', ')}`);
   }],
   ['table-level privileges on viva_questions are revoked from anon and authenticated', () => {
     assert.match(m5, /revoke all on viva_questions from anon, authenticated;/);
