@@ -3,7 +3,6 @@ import type { CalculationDef, Experiment } from "../../../engine/types";
 import type { SimulationState } from "../../../engine/simulation";
 import {
   evaluateCalculation,
-  formatResult,
   validateNumericInput,
   type CalculationInput,
 } from "../../../engine/calculations";
@@ -234,7 +233,7 @@ export default function TitrationCalculate({
                 result?.computed ? "text-ink" : "text-smoke/45"
               }`}
             >
-              {result?.computed ? formatResult(result) : "—"}
+              {result?.computed ? "Hint: recheck the formula" : "—"}
             </p>
 
             {result?.computed && (

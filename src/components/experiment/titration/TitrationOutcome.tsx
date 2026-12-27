@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import type { Experiment } from "../../../engine/types";
 import type { SimulationState } from "../../../engine/simulation";
 import type { CalculationResult } from "../../../engine/calculations";
-import { formatResult } from "../../../engine/calculations";
 import type { TitrationView } from "../../../engine/titration";
 import {
   EDUCATIONAL_TOLERANCE,
@@ -286,7 +285,7 @@ export function TitrationResult({
               className="mt-2 font-mono text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl"
              style={{ color: computed ? "#17B47C" : "rgba(214,232,246,0.3)" }}
             >
-              {computed && result ? formatResult(result) : "—"}
+              {computed && result ? "Hint: compare with your answer" : "—"}
             </p>
             {!computed && (
               <p className="mt-3 text-xs leading-relaxed text-smoke">
@@ -329,8 +328,7 @@ export function TitrationResult({
                 <p>{CHECK_TEXT[assessment.code]}</p>
                 {assessment.expectedFromReadings !== null && (
                   <p className="font-mono text-[11px]">
-                    From your readings: {assessment.expectedFromReadings.toPrecision(4)} mol/L · reference{" "}
-                    {model.analyte.concentration.toPrecision(4)} mol/L
+                    Hint: recalculate c = M(base) × V(base) ÷ V(acid) from your own readings.
                   </p>
                 )}
                 {endpointOffset !== null && (

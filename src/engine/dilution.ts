@@ -277,10 +277,10 @@ export function assessDilution(
       mathsMessage = `Correct: V₁ = ${target.targetConcentration} × ${target.finalVolume} ÷ ${model.stockConcentration} = ${reference.toFixed(2)} mL.`;
     } else if (Math.abs(s - diluent) <= DILUTION_MATHS_TOLERANCE * diluent + EPS) {
       maths = "CONCEPTUAL_ERROR";
-      mathsMessage = `Conceptual error: ${s} mL is the diluent volume V₂ − V₁, not the stock aliquot V₁ (${reference.toFixed(2)} mL).`;
+      mathsMessage = "Conceptual error: the stock aliquot V₁ is not the diluent volume V₂ − V₁. Check which volume the formula asks for.";
     } else {
       maths = "ARITHMETIC_ERROR";
-      mathsMessage = `Arithmetic error: ${s} mL does not follow from C₂ × V₂ ÷ C₁ = ${reference.toFixed(2)} mL.`;
+      mathsMessage = `Arithmetic error: ${s} mL is ${s > reference ? "higher" : "lower"} than the formula gives. Recheck C₂ × V₂ ÷ C₁.`;
     }
   }
 
@@ -303,7 +303,7 @@ export function assessDilution(
       measurementMessage = `Measured transfer ${derived.transferred.toFixed(2)} mL is within the educational tolerance.`;
     } else {
       measurement = "MEASUREMENT_ERROR";
-      measurementMessage = `Measurement error: ${derived.transferred.toFixed(2)} mL was transferred, the reference is ${reference.toFixed(2)} mL, so the achieved concentration is ${derived.achievedConcentration.toFixed(4)} mol/L.`;
+      measurementMessage = `Measurement error: ${derived.transferred.toFixed(2)} mL was transferred and the achieved concentration is ${derived.achievedConcentration.toFixed(4)} mol/L, outside the educational tolerance. Check the transfer.`;
     }
   }
 

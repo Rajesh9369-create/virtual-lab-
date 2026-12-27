@@ -41,7 +41,7 @@ export default function DilutionResult({ experiment, model, state, assessment }:
           </p>
           <p className="mt-2 text-[12px] leading-relaxed text-smoke">{assessment.mathsMessage}</p>
           <p className="mt-2 font-mono text-[10.5px] text-smoke">
-            Reference V₁ = {assessment.reference.aliquot.toFixed(2)} mL
+            Hint: V₁ = C₂ × V₂ ÷ C₁ with the target you set
           </p>
         </div>
 

@@ -5,7 +5,6 @@ import {
   deriveDilution,
   dilutionStateFrom,
   parseAliquotAnswer,
-  requiredAliquot,
 } from "../../../engine/dilution";
 
 /** Key for the learner's own typed aliquot. It is the only value that is assessed. */
@@ -97,7 +96,7 @@ export default function DilutionCalculate({ experiment, model, state, values, on
           <div className="mt-4 rounded-[22px] border border-clay bg-white/70 p-6">
             <p className="text-[12px] text-smoke">{def.output.label}</p>
             <p className="mt-2 font-mono text-3xl font-medium tabular-nums tracking-tight text-smoke/80 sm:text-4xl">
-              {requiredAliquot(model, dstate.targetConcentration, dstate.targetVolume).toFixed(2)}
+              Hint: recheck V₁ = C₂ × V₂ ÷ C₁
               <span className="ml-2 text-base">mL</span>
             </p>
             <p className="mt-4 font-mono text-[11px] leading-relaxed text-smoke">
