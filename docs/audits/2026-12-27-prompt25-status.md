@@ -68,7 +68,7 @@ Scenario `node tests/kit/answer-reveal.mjs titration`: **8/8 PASS**.
 
 Reference is now shown only after acceptance (Titration: code `correct`; Dilution: `creditable`). Engine test added in `tests/science/dilution.test.ts`.
 
-Blocker found and fixed in the scenario (not in the app): the working inputs must be filled with "Insert recorded values". Without that, Result reports "invalid input" and the attempt cannot be credited. A real student needs that step; the Result text says "not valid", which is misleading when the inputs are empty. Not changed in this prompt.
+Blocker found and fixed in the scenario (not in the app): the working inputs must be filled with "Insert recorded values". Without that, Result reports "invalid input" and the attempt cannot be credited. A real student needs that step. Not changed in this prompt.
 
 ## Part B: Dilution answer reveal
 
@@ -90,7 +90,7 @@ Uncredited run (blank taken late, after the readings):
 
 ## Blockers and unverified
 
-- Titration Calc gate: scenario reaches Calculate and Result, but a student who does not press "Insert recorded values" is told the values are "not valid" (see above). Not changed.
+- Titration Calc gate: scenario reaches Calculate and Result, but a student who does not press "Insert recorded values" gets "The entered values are not valid for this check. Use positive numbers." (`TitrationOutcome.tsx:191`), which is misleading when the inputs are empty. Not changed.
 - Dilution and Titration scenarios were not run against the pre-change build.
 - The new CI workflow has not been observed on GitHub.
 - No visual check on a physical device was made.
