@@ -7,6 +7,15 @@ import {
   type CheckCode,
 } from "../../../engine/beerLambert";
 import { beerLambertLearnerRecord } from "../../../engine/beerLambertLab";
+import { beerLambertHints, type BeerLambertHint } from "../../../engine/beerLambert";
+
+/** Joins the hints for the named checks into one line of text. */
+export function hintText(hints: BeerLambertHint[], ...checks: BeerLambertHint["check"][]): string {
+  return hints
+    .filter((h) => checks.includes(h.check))
+    .map((h) => (h.formula ? `${h.message} Formula: ${h.formula}.` : h.message))
+    .join(" ");
+}
 import { beerLambertEvidence } from "../../../progress/practical";
 import { BEER_LAMBERT_EXPERIMENT_ID } from "../../../engine/beerLambert";
 import { BL_CONCEPT_ID, BL_SLOPE_ID, BL_UNKNOWN_ID } from "./BeerLambertCalculate";
@@ -62,6 +71,7 @@ export default function BeerLambertResult({ state, values }: Props) {
   const arithmetic = checkArithmetic(record);
   const conceptual = checkConceptual(record.conceptOption);
   const evidence = beerLambertEvidence(BEER_LAMBERT_EXPERIMENT_ID, 0, true, record);
+  const hints = useMemo(() => beerLambertHints(record), [record]);
   const reasons = [measurement, arithmetic, conceptual]
     .filter((c) => !c.validated)
     .map((c) => REASON[c.code])
@@ -110,9 +120,7 @@ export default function BeerLambertResult({ state, values }: Props) {
           detail={
             arithmetic.code === "correct"
               ? "Your slope and unknown match the fit of your own readings (within the simulation tolerance)."
-              : arithmetic.expectedSlope !== null && arithmetic.expectedUnknown !== null && arithmetic.code === "calculation-error"
-                ? `Your typed values differ from the fit of your readings: slope ${arithmetic.expectedSlope.toFixed(4)} AU per mg/L, unknown ${arithmetic.expectedUnknown.toFixed(3)} mg/L. Correct the typed values in Calculate.`
-                : "Type the slope and the unknown in Calculate."
+              : hintText(hints, "arithmetic", "input") || "Type the slope and the unknown in Calculate."
           }
         />
         <Row
@@ -121,9 +129,7 @@ export default function BeerLambertResult({ state, values }: Props) {
           detail={
             conceptual.code === "correct"
               ? CONCEPT_NOTE.correct
-              : conceptual.code === "conceptual-error"
-                ? CONCEPT_NOTE.wrong
-                : "Choose an explanation in Calculate."
+              : hintText(hints, "conceptual") || "Choose an explanation in Calculate."
           }
         />
       </ul>

@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import type { SimulationState } from "../../../engine/simulation";
 import { BL_CONCEPT_OPTIONS } from "../../../engine/beerLambert";
 import { BL_STANDARD_OBS, BL_UNKNOWN_OBS } from "../../../engine/beerLambertLab";
-import { BL_SIM } from "../../../engine/beerLambert";
+import { BL_SIM, beerLambertHints } from "../../../engine/beerLambert";
+import { beerLambertLearnerRecord } from "../../../engine/beerLambertLab";
 import BeerLambertGraph, { type CalibrationPoint } from "./BeerLambertGraph";
 
 export const BL_SLOPE_ID = "bl-slope";
@@ -42,6 +43,18 @@ export default function BeerLambertCalculate({ state, values, onChange }: Props)
   );
   const unknownObs = state.observations.find((x) => x.id === BL_UNKNOWN_OBS);
   const unknownAbs = unknownObs && typeof unknownObs.value === "number" ? unknownObs.value : null;
+  /* Feedback shows only once something is typed or chosen, and never prints the correct values. */
+  const hints = useMemo(() => {
+    const typed = [values[BL_SLOPE_ID], values[BL_UNKNOWN_ID], values[BL_CONCEPT_ID]].some((v) => (v ?? "").trim() !== "");
+    if (!typed) return [];
+    return beerLambertHints(
+      beerLambertLearnerRecord(state, {
+        slope: values[BL_SLOPE_ID] ?? "",
+        unknown: values[BL_UNKNOWN_ID] ?? "",
+        concept: values[BL_CONCEPT_ID] ?? null,
+      })
+    );
+  }, [state, values]);
   const slope = parseTyped(values[BL_SLOPE_ID]);
   const unknown = parseTyped(values[BL_UNKNOWN_ID]);
 
@@ -115,6 +128,17 @@ export default function BeerLambertCalculate({ state, values, onChange }: Props)
               ))}
             </div>
           </fieldset>
+
+          {hints.length > 0 && (
+            <ul className="mt-5 grid gap-2" aria-label="Feedback on your entries" data-bl-hints>
+              {hints.map((h, i) => (
+                <li key={i} className="rounded-xl border border-clay bg-white/80 px-4 py-3 text-[12.5px] leading-relaxed text-ink">
+                  {h.message}
+                  {h.formula ? <span className="mt-1 block font-mono text-[11.5px] text-smoke">Formula: {h.formula}</span> : null}
+                </li>
+              ))}
+            </ul>
+          )}
 
           <p className="mt-6 text-[11.5px] leading-relaxed text-smoke">
             Work out the slope and the unknown from your own readings. Your typed answers are the only values assessed. Results appear in the Result stage.
