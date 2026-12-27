@@ -47,6 +47,7 @@ const steps = [
   ["security:adapter-columns", () => run(process.execPath, ["tests/security/adapter-columns.test.mjs"])],
   ["security:frame-headers", () => run(process.execPath, ["tests/security/frame-headers.test.mjs"])],
   ["content/registry", () => run(process.execPath, ["tests/content/run.mjs"])],
+  ["claims", () => run(process.execPath, ["tests/claims/claims-guard.test.mjs"])],
   ["progress", () => run(process.execPath, ["tests/progress/run.mjs"])],
   ["curriculum", () => run(process.execPath, ["tests/curriculum/run.mjs"])],
   ["framework", () => run(process.execPath, ["tests/framework/run.mjs", "validator"])],
