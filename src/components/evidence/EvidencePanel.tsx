@@ -359,7 +359,7 @@ export default function EvidencePanel({
             });
           }
         }}
-        className="inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 font-mono text-[8.5px] uppercase tracking-[0.16em] transition-colors duration-300"
+        className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 font-mono text-[8.5px] uppercase tracking-[0.16em] transition-colors duration-300"
         style={{ borderColor: p.border, color: p.muted }}
       >
         <span

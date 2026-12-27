@@ -24,7 +24,7 @@ export default function Footer() {
               href="#/"
               onClick={handleWordmark}
               aria-label="Pharma Virtual Lab — home"
-              className="group inline-flex items-center gap-3"
+              className="group inline-flex min-h-[44px] items-center gap-3"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-full border border-ink/20 bg-white/70 transition-colors duration-300 group-hover:border-ink/35">
                 <span className="h-2.5 w-2.5 rounded-full bg-ember transition-transform duration-500 group-hover:scale-125" />

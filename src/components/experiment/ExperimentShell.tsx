@@ -862,7 +862,7 @@ export default function ExperimentShell({
         <div className="container relative pb-10 pt-12 lg:pt-16">
           <a
             href="#/lab"
-            className="group inline-flex items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.24em] text-smoke transition-colors duration-300 hover:text-ink"
+            className="group inline-flex min-h-[44px] items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.24em] text-smoke transition-colors duration-300 hover:text-ink"
           >
             <span
               className="transition-transform duration-300 group-hover:-translate-x-1"
@@ -918,7 +918,7 @@ export default function ExperimentShell({
               type="button"
               onClick={restartExperiment}
               data-restart-button
-              className="cursor-pointer rounded-full border border-clay bg-white/60 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.18em] text-smoke transition-colors duration-300 hover:border-ink/35 hover:text-ink"
+              className="inline-flex min-h-[44px] cursor-pointer items-center rounded-full border border-clay bg-white/60 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.18em] text-smoke transition-colors duration-300 hover:border-ink/35 hover:text-ink"
             >
               ↻ Restart
             </button>

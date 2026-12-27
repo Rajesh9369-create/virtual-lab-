@@ -223,7 +223,7 @@ export default function Lab() {
                       type="button"
                       onClick={() => setCategory(c)}
                       aria-pressed={active}
-                      className={`cursor-pointer rounded-full border px-4 py-2 text-[12.5px] font-medium transition-colors duration-300 ${
+                      className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-full border px-4 py-2 text-[12.5px] font-medium transition-colors duration-300 ${
                         active
                           ? "border-ink bg-ink text-bone"
                           : "border-clay bg-white/60 text-smoke hover:border-ink/30 hover:text-ink"
@@ -249,7 +249,7 @@ export default function Lab() {
                       type="button"
                       onClick={() => setDomain(d)}
                       aria-pressed={active}
-                      className={`cursor-pointer rounded-full border px-3.5 py-2 text-[12px] transition-colors duration-300 ${
+                      className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-full border px-3.5 py-2 text-[12px] transition-colors duration-300 ${
                         active
                           ? "border-ink bg-ink text-bone"
                           : "border-clay bg-white/60 text-smoke hover:border-ink/30 hover:text-ink"
@@ -275,7 +275,7 @@ export default function Lab() {
                       type="button"
                       onClick={() => setType(t)}
                       aria-pressed={active}
-                      className={`cursor-pointer rounded-full border px-3.5 py-2 text-[12px] transition-colors duration-300 ${
+                      className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-full border px-3.5 py-2 text-[12px] transition-colors duration-300 ${
                         active
                           ? "border-ember bg-ember text-white"
                           : "border-clay bg-white/60 text-smoke hover:border-ember/50 hover:text-ink"
