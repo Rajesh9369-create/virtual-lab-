@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { presentationOf } from "../../data/presentation";
 import type { Experiment, ExperimentStageId, Interaction } from "../../engine/types";
 import { EXPERIMENT_STAGES } from "../../engine/types";
 import {
@@ -11,6 +12,7 @@ import {
 import {
   evaluateAll,
   evaluateCalculation,
+  type CalculationResult,
   type CalculationInput,
 } from "../../engine/calculations";
 import {
@@ -20,12 +22,19 @@ import {
 } from "../../engine/titration";
 import { themeFor } from "../../engine/theme";
 import { pkActions, PK_KEYS } from "../../engine/pharmacokinetics";
-import { dilutionActions } from "../../engine/dilution";
-import { DR_KEYS, effect, occupancy } from "../../engine/pharmacology";
+import {
+  assessDilution,
+  deriveDilution,
+  dilutionActions,
+  dilutionStateFrom,
+  type DilutionAssessment,
+} from "../../engine/dilution";
+import { recordDoseResponse } from "../../engine/pharmacology";
 import {
   PKD_KEYS,
   PKD_TIME_MAX,
   derivePKDynamics as derivePKD,
+  halfLifeFrom,
 } from "../../engine/pkDynamics";
 import PKLab from "./lab/PKLab";
 import DoseResponseLab from "../simulation/DoseResponseLab";
@@ -34,15 +43,40 @@ import ClinicalLab from "../simulation/ClinicalLab";
 import ActivityRunner from "../clinical/ActivityRunner";
 import { ACTIVITY_BY_EXPERIMENT_ID } from "../../data/clinicalActivities";
 import DilutionLab from "./lab/DilutionLab";
+import DilutionCalculate, { STUDENT_ALIQUOT_ID } from "./dilution/DilutionCalculate";
+import DilutionResult from "./dilution/DilutionResult";
+import BeerLambertLab from "./beerLambert/BeerLambertLab";
+import BeerLambertCalculate, { BL_CONCEPT_ID, BL_SLOPE_ID, BL_UNKNOWN_ID } from "./beerLambert/BeerLambertCalculate";
+import BeerLambertResult from "./beerLambert/BeerLambertResult";
+import BeerLambertGraph from "./beerLambert/BeerLambertGraph";
+import {
+  beerLambertActions,
+  beerLambertLearnerRecord,
+  beerLambertPoints,
+  beerLambertUnknownAbsorbance,
+} from "../../engine/beerLambertLab";
+import { BEER_LAMBERT_DEFINITION } from "../../data/beerLambert";
+import { beerLambertEvidence, dilutionEvidence, titrationEvidence } from "../../progress/practical";
 import { LabCalculate, LabInterpret, LabObserve, LabResult } from "./lab/StagePanels";
 import VivaEngine from "../viva/VivaEngine";
 import { vivaBankFor } from "../../data/viva";
-import { recordEvent, recordStage, recordViva } from "../../progress/store";
+import {
+  clearAttempt,
+  recordEvent,
+  recordPracticalEvidence,
+  recordProcedureCompleted,
+  recordStage,
+  recordViva,
+  useProgress,
+} from "../../progress/store";
+import { isPracticalExperiment } from "../../progress/practical";
+import { scopedHref, type ProgressScope } from "../../progress/scope";
 import EvidencePanel from "../evidence/EvidencePanel";
 import { referencesForExperiment } from "../../data/references";
-import type { MasteryStatus } from "../../engine/viva";
+import type { VivaScore } from "../../engine/viva";
 import StageIntroduction from "./StageIntroduction";
 import StageBench from "./StageBench";
+import TeachBackPanel from "../teachback/TeachBackPanel";
 import {
   StageAssessment,
   StageCalculate,
@@ -127,11 +161,25 @@ function StageRail({
   onSelect: (id: ExperimentStageId) => void;
 }) {
   const activeIndex = EXPERIMENT_STAGES.findIndex((s) => s.id === active);
+  const railRef = useRef<HTMLOListElement | null>(null);
+
+  /* Keep the current stage visible inside the rail. Scrolls only the rail, never the page. */
+  useEffect(() => {
+    const rail = railRef.current;
+    const current = rail?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!rail || !current) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const railBox = rail.getBoundingClientRect();
+    const btnBox = current.getBoundingClientRect();
+    const left = rail.scrollLeft + (btnBox.left - railBox.left) - (railBox.width - btnBox.width) / 2;
+    rail.scrollTo({ left: Math.max(0, left), behavior: reduce ? "auto" : "smooth" });
+  }, [active]);
 
   return (
     <div className="sticky top-[75px] z-40 border-y border-clay/70 bg-bone/85 backdrop-blur-xl">
-      <div className="container">
+      <div className="container relative">
         <ol
+          ref={railRef}
           className="-mx-1 flex gap-1 overflow-x-auto px-1 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-label="Experiment stages"
         >
@@ -147,7 +195,7 @@ function StageRail({
                   onClick={() => onSelect(stage.id)}
                   disabled={!isReached}
                   aria-current={isActive ? "step" : undefined}
-                  className={`group flex cursor-pointer items-center gap-2.5 rounded-full px-3 py-2 transition-colors duration-300 disabled:cursor-not-allowed ${
+                  className={`group flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-full px-3 py-2 transition-colors duration-300 disabled:cursor-not-allowed sm:min-h-0 ${
                     isActive ? "bg-ink" : "hover:bg-white/70"
                   }`}
                 >
@@ -182,6 +230,12 @@ function StageRail({
             );
           })}
         </ol>
+        {/* Scroll cue: a soft fade on the trailing edge while more stages sit off-screen. */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:hidden"
+          style={{ background: "linear-gradient(to left, rgba(244,240,236,0.95), rgba(244,240,236,0))" }}
+        />
       </div>
     </div>
   );
@@ -189,7 +243,14 @@ function StageRail({
 
 /* ----------------------------------------------------------------- Shell */
 
-export default function ExperimentShell({ experiment }: { experiment: Experiment }) {
+export default function ExperimentShell({
+  experiment,
+  scope,
+}: {
+  experiment: Experiment;
+  /** Launch context: the programme (or general practice) this attempt belongs to. */
+  scope: ProgressScope;
+}) {
   bindReset(experiment);
 
   const [state, dispatch] = useReducer(
@@ -203,12 +264,15 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
   const [calcValues, setCalcValues] = useState<Record<string, string>>({});
 
   /** Session-only viva result, shown on the summary stage. */
-  const [vivaResult, setVivaResult] = useState<{
-    mastery: string;
-    accuracy: number;
-  } | null>(null);
+  const [vivaResult, setVivaResult] = useState<VivaScore | null>(null);
 
   const vivaBank = vivaBankFor(experiment.id);
+
+  const labels = presentationOf(
+    experiment.id,
+    experiment.status,
+    experiment.source.status
+  );
 
   const titration =
     experiment.simulation.kind === "titration"
@@ -224,11 +288,12 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
   const pkDynamics = experiment.simulation.kind === "pkDynamics";
   const clinicalCase = experiment.simulation.kind === "clinicalCase";
   const clinicalActivity = experiment.simulation.kind === "clinicalActivity";
+  const beerLambert = experiment.simulation.kind === "beerLambert";
   const activityData = clinicalActivity
     ? ACTIVITY_BY_EXPERIMENT_ID[experiment.id]
     : null;
   const immersiveLab =
-    titration || pk || dilution || doseResponse || pkDynamics || clinicalCase || clinicalActivity;
+    titration || pk || dilution || doseResponse || pkDynamics || clinicalCase || clinicalActivity || beerLambert;
 
   const titrationView = useMemo(
     () => (titration ? deriveTitration(titration, state) : null),
@@ -275,27 +340,71 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
 
   /* Every stage reached becomes part of the student's learning record. */
   useEffect(() => {
-    recordStage(experiment.id, stage);
+    recordStage(scope, experiment.id, stage);
     if (stage === "prepare" || stage === "perform") {
       recordEvent({
+            scope,
         type: "experimentStarted",
         experimentId: experiment.id,
         subjectId: experiment.subjectId,
         label: `Started ${experiment.title}`,
       });
     }
-    if (stage === "result") {
-      recordEvent({
-        type: "experimentCompleted",
-        experimentId: experiment.id,
-        subjectId: experiment.subjectId,
-        label: `Completed ${experiment.title}`,
-      });
+    /* Reaching Result is navigation only. Completion is decided from recorded
+       procedure and assessment evidence (see progress/assessment.ts). */
+  }, [scope, stage, experiment.id, experiment.subjectId, experiment.title]);
+
+  /* Procedure completion: every required step's interactions done. Recorded
+     once; the Result screen never counts as completion. */
+  const procedureDone = useMemo(
+    () =>
+      !clinicalActivity &&
+      !clinicalCase &&
+      experiment.steps.length > 0 &&
+      experiment.steps.every((step) =>
+        step.interactions.every((i) => state.completedActions.includes(i.id))
+      ),
+    [experiment.steps, state.completedActions, clinicalActivity, clinicalCase]
+  );
+  useEffect(() => {
+    if (procedureDone) recordProcedureCompleted(scope, experiment.id);
+  }, [procedureDone, experiment.id, scope]);
+
+  /* Practical evidence mirrors the attempt on screen. It is re-derived from the live
+     state on every change, so it always describes the current attempt, and is credited
+     only when the simulated measurement AND the learner's typed calculation are both
+     validated. Automatic working and visiting Result never count. */
+  /* Shown on the viva summary: a practical run is not counted until the attempt's
+     measurement and typed calculation are both validated. */
+  const progressNow = useProgress(scope);
+  const practicalNotCredited =
+    isPracticalExperiment(experiment.id) &&
+    progressNow.practicalEvidence[experiment.id]?.creditable !== true;
+
+  useEffect(() => {
+    if (!titration && !dilution) return;
+    if (titration) {
+      recordPracticalEvidence(
+        scope,
+        titrationEvidence({
+          experimentId: experiment.id,
+          now: Date.now(),
+          procedureComplete: procedureDone,
+          model: titration,
+          observations: state.observations,
+          typedAnswer: calcValues["student-answer"] ?? "",
+          titrantConcentrationEntered: calcValues["in-titrant-concentration"] ?? "",
+        })
+      );
     }
-  }, [stage, experiment.id, experiment.subjectId, experiment.title]);
+  }, [titration, dilution, experiment.id, procedureDone, state.observations, calcValues]);
+
 
   /** Full restart — simulation, apparatus, measurements, guidance, stage. */
   const restartExperiment = useCallback(() => {
+    /* Restart clears this attempt's practical evidence and incomplete viva, but
+       keeps completed history and mastery. */
+    clearAttempt(scope, experiment.id);
     dispatch({ type: "RESET" });
     setCalcValues({});
     setVivaResult(null);
@@ -304,7 +413,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
       "(prefers-reduced-motion: reduce)"
     ).matches;
     window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
-  }, []);
+  }, [experiment.id]);
 
   /** Can the learner leave the bench for the next stage? */
   const canContinue = useMemo(() => {
@@ -378,46 +487,99 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
     });
   }, [immersiveLab, experiment.calculations, calcValues]);
 
-  /** Dose–response parameters read out of simulation state. */
-  function deriveDRParams(values: Record<string, number>) {
-    const p = {
-      concentration: Math.pow(10, values[DR_KEYS.concentration] ?? 0) || 1e-3,
-      emax: values[DR_KEYS.emax] ?? 100,
-      ec50: values[DR_KEYS.ec50] ?? 1,
-      hill: values[DR_KEYS.hill] ?? 1,
-      antagonist: values[DR_KEYS.antagonist] ?? 0,
-      kb: 1,
-    };
-    return {
-      ...p,
-      response: effect(p),
-      occ: occupancy(p),
-    };
-  }
-
-  const titrationResult = useMemo(() => {
+  /* The result is the student's OWN typed answer. The automatic working is
+     never used as the answer, so it cannot earn calculation credit. */
+  const titrationResult = useMemo((): CalculationResult | null => {
     if (!titration || experiment.calculations.length === 0) return null;
     const def = experiment.calculations[0];
-    const inputs = def.inputs.map((input) => {
-      const raw = calcValues[input.id];
-      const parsed = raw !== undefined && raw !== "" ? Number(raw) : NaN;
-      return {
-        id: input.id,
-        label: input.label,
-        value: Number.isFinite(parsed) ? parsed : null,
-        unit: input.unit,
-        origin: input.fromObservationId ? ("simulation" as const) : ("manual" as const),
-      };
-    });
-    return evaluateCalculation(def, inputs);
+    const raw = calcValues["student-answer"];
+    const parsed = raw !== undefined && raw.trim() !== "" ? Number(raw) : NaN;
+    const valid = Number.isFinite(parsed) && parsed >= 0;
+    return {
+      id: def.id,
+      label: def.output.label,
+      value: valid ? parsed : null,
+      unit: def.output.unit,
+      expression: def.expression,
+      computed: valid,
+      note: "Student's own answer",
+    };
   }, [titration, experiment.calculations, calcValues]);
+
+  /* Dilution: the learner's typed aliquot is assessed against an independent reference
+     derived from the target only. The automatic working is never the answer. */
+  const dilutionAssessment = useMemo((): DilutionAssessment | null => {
+    if (!dilution) return null;
+    const dstate = dilutionStateFrom(dilution, state.values, state.flags);
+    const derived = deriveDilution(dilution, dstate);
+    return assessDilution(
+      dilution,
+      { targetConcentration: dstate.targetConcentration, finalVolume: dstate.targetVolume },
+      calcValues[STUDENT_ALIQUOT_ID] ?? "",
+      {
+        transferred: dstate.transferred,
+        madeUp: dstate.madeUpToVolume,
+        achievedConcentration: derived.achievedConcentration,
+      }
+    );
+  }, [dilution, state.values, state.flags, calcValues]);
+
+  useEffect(() => {
+    if (!dilution || !dilutionAssessment) return;
+    recordPracticalEvidence(
+        scope,
+      dilutionEvidence(experiment.id, Date.now(), procedureDone, dilutionAssessment)
+    );
+  }, [dilution, dilutionAssessment, experiment.id, procedureDone]);
+
+  /* Beer–Lambert: evidence from what was read and typed. Credit goes through the gate. */
+  useEffect(() => {
+    if (!beerLambert) return;
+    recordPracticalEvidence(
+      scope,
+      beerLambertEvidence(
+        experiment.id,
+        Date.now(),
+        procedureDone,
+        beerLambertLearnerRecord(state, {
+          slope: calcValues[BL_SLOPE_ID] ?? "",
+          unknown: calcValues[BL_UNKNOWN_ID] ?? "",
+          concept: calcValues[BL_CONCEPT_ID] ?? null,
+        })
+      )
+    );
+  }, [beerLambert, experiment.id, procedureDone, state, calcValues, scope]);
+
+  /* Latest simulation values for interactions. The interaction callback is not re-created
+     * on every slider move, so it reads values through this ref to avoid stale parameters. */
+  const drValuesRef = useRef(state.values);
+  drValuesRef.current = state.values;
+  /* Titration reads the whole latest state the same way, so a reading can
+     never be taken from a stale closure after a burette move. */
+  const titrationStateRef = useRef(state);
+  titrationStateRef.current = state;
+  /* Dilution reads the latest state the same way: a stale `values` or `flags` object
+     from an earlier render must never decide what a recorded reading contains. */
+  const dilutionStateRef = useRef(state);
+  dilutionStateRef.current = state;
+  /* Beer–Lambert reads the latest state for the same reason. */
+  const beerLambertStateRef = useRef(state);
+  beerLambertStateRef.current = state;
+  /* Ends the instrument animation. Simulation state only. */
+  const settleBeerLambert = useCallback(() => dispatch({ type: "SET_RUNNING", running: false }), []);
+  /* Pharmacokinetics read the latest state the same way. Recording a reading uses the
+     parameters on screen at the moment of the press, never a closure from an earlier render. */
+  const pkStateRef = useRef(state);
+  pkStateRef.current = state;
+  const pkdStateRef = useRef(state);
+  pkdStateRef.current = state;
 
   /* One place defines what every interaction type does. */
   const runInteraction = useCallback(
     (interaction: Interaction, value?: number) => {
       /* A titration defers all chemistry to the pure titration model. */
       if (titration) {
-        titrationActions(interaction, value, state, titration).forEach(dispatch);
+        titrationActions(interaction, value, titrationStateRef.current, titration).forEach(dispatch);
         return;
       }
 
@@ -434,48 +596,47 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           if (key) dispatch({ type: "SET_VALUE", key, value });
           return;
         }
-        pkActions(interaction, value, state, pk).forEach(dispatch);
+        pkActions(interaction, value, pkStateRef.current, pk).forEach(dispatch);
         return;
       }
 
-      /* Dose–response: sliders write the model parameters. */
+      /* Dose–response: sliders write the model parameters. Confirm buttons only
+         complete their step. Record Response writes every observation from one
+         snapshot of the current state, so the observations always describe the
+         same experimental state. The ref gives the latest values, not a stale
+         closure. */
       if (doseResponse) {
         if (interaction.id === "dr-param" && value !== undefined) {
           dispatch({ type: "SET_VALUE", key: interaction.targetId, value });
           return;
         }
-        const derived = deriveDRParams(state.values);
-        const actions: SimulationAction[] = [];
+        if (interaction.id === "dr-record-response") {
+          const records = recordDoseResponse(drValuesRef.current);
+          if (!records) return; /* invalid state: nothing is recorded */
+          const actions: SimulationAction[] = [];
+          if (!state.completedActions.includes(interaction.id)) {
+            actions.push({
+              type: "COMPLETE_ACTION",
+              interactionId: interaction.id,
+              feedback: { kind: "success", message: "Recorded" },
+            });
+          }
+          for (const r of records) {
+            actions.push({
+              type: "RECORD_OBSERVATION",
+              record: { id: r.id, label: r.label, value: r.value, unit: r.unit, kind: "quantitative", origin: "simulation" },
+            });
+          }
+          actions.forEach(dispatch);
+          return;
+        }
         if (!state.completedActions.includes(interaction.id)) {
-          actions.push({
+          dispatch({
             type: "COMPLETE_ACTION",
             interactionId: interaction.id,
             feedback: { kind: "success", message: "Recorded" },
           });
         }
-        const record = (id: string, label: string, v: number, unit: string) =>
-          actions.push({
-            type: "RECORD_OBSERVATION",
-            record: { id, label, value: v, unit, kind: "quantitative", origin: "simulation" },
-          });
-        switch (interaction.id) {
-          case "dr-confirm-concentration":
-            record("obs-dr-concentration", "Concentration (log)", state.values[DR_KEYS.concentration] ?? 0, "");
-            record("obs-dr-occupancy", "Receptor occupancy", Number((derived.occ * 100).toFixed(1)), "%");
-            break;
-          case "dr-confirm-ec50":
-            record("obs-dr-ec50", "EC50", derived.ec50, "units");
-            break;
-          case "dr-confirm-antagonist":
-            record("obs-dr-antagonist", "Antagonist concentration", derived.antagonist, "units");
-            break;
-          case "dr-record-response":
-            record("obs-dr-response", "Response", Number(derived.response.toFixed(1)), "%");
-            break;
-          default:
-            break;
-        }
-        actions.forEach(dispatch);
         return;
       }
 
@@ -489,8 +650,17 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           dispatch({ type: "SET_VALUE", key: "pkd-route", value: value ?? 1 });
           return;
         }
+        /* Latest parameters, read from the ref so a reading always matches the screen. */
+        const liveState = pkdStateRef.current;
+        const pkdLive = {
+          route: ((liveState.values["pkd-route"] ?? 1) === 0 ? "IV_BOLUS" : "ORAL") as "IV_BOLUS" | "ORAL",
+          dose: liveState.values[PKD_KEYS.dose] ?? 500,
+          volume: liveState.values[PKD_KEYS.volume] ?? 25,
+          ka: liveState.values[PKD_KEYS.ka] ?? 1,
+          ke: liveState.values[PKD_KEYS.ke] ?? 0.15,
+        };
         const actions: SimulationAction[] = [];
-        if (!state.completedActions.includes(interaction.id)) {
+        if (!liveState.completedActions.includes(interaction.id)) {
           actions.push({
             type: "COMPLETE_ACTION",
             interactionId: interaction.id,
@@ -507,23 +677,25 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             record("obs-pkd-route", "Route", (state.values["pkd-route"] ?? 1) === 0 ? "IV bolus" : "Oral");
             break;
           case "pkd-confirm-dose":
-            record("obs-pkd-dose", "Dose", state.values[PKD_KEYS.dose] ?? 500, "mg");
+            record("obs-pkd-dose", "Dose", pkdLive.dose, "mg");
+            record("obs-pkd-volume", "Volume of distribution", pkdLive.volume, "L");
             break;
           case "pkd-confirm-rates":
-            record("obs-pkd-half-life", "Half-life", Number((0.693 / (state.values[PKD_KEYS.ke] ?? 0.15)).toFixed(1)), "h");
+            record("obs-pkd-ke", "Elimination rate constant", pkdLive.ke, "1/h");
+            record("obs-pkd-half-life", "Half-life", halfLifeFrom(pkdLive.ke), "h");
             break;
           case "pkd-run":
           case "pkd-record": {
             const p = {
-              route: (state.values["pkd-route"] ?? 1) === 0 ? ("IV_BOLUS" as const) : ("ORAL" as const),
-              dose: state.values[PKD_KEYS.dose] ?? 500,
-              volume: state.values[PKD_KEYS.volume] ?? 25,
-              ka: state.values[PKD_KEYS.ka] ?? 1,
-              ke: state.values[PKD_KEYS.ke] ?? 0.15,
+              route: pkdLive.route,
+              dose: pkdLive.dose,
+              volume: pkdLive.volume,
+              ka: pkdLive.ka,
+              ke: pkdLive.ke,
             };
             const derived = derivePKD(p, PKD_TIME_MAX);
-            record("obs-pkd-cmax", "Cmax", Number(derived.cmax.toFixed(2)), "mg/L");
-            record("obs-pkd-half-life", "Half-life", Number(derived.halfLife.toFixed(1)), "h");
+            record("obs-pkd-cmax", "Cmax", derived.cmax, "mg/L");
+            record("obs-pkd-half-life", "Half-life", derived.halfLife, "h");
             break;
           }
           default:
@@ -533,13 +705,15 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
         return;
       }
 
-      /* Dilution: sliders set the target or the aliquot. */
+      /* Beer–Lambert defers every rule (gating, busy blocking, readings) to the pure engine. */
+      if (beerLambert) {
+        beerLambertActions(interaction, beerLambertStateRef.current, BEER_LAMBERT_DEFINITION).forEach(dispatch);
+        return;
+      }
+
+      /* Dilution defers all rules to the pure dilution model, on the latest state. */
       if (dilution) {
-        if (interaction.id === "dilution-param" && value !== undefined) {
-          dispatch({ type: "SET_VALUE", key: interaction.targetId, value });
-          return;
-        }
-        dilutionActions(interaction, value, state, dilution).forEach(dispatch);
+        dilutionActions(interaction, value, dilutionStateRef.current, dilution).forEach(dispatch);
         return;
       }
 
@@ -620,7 +794,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
         }
       }
     },
-    [state.completedActions, state.fillLevels]
+    [state.completedActions, state.fillLevels, dilution, beerLambert]
   );
 
   const handleSelectObject = useCallback(
@@ -689,7 +863,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
         <div className="container relative pb-10 pt-12 lg:pt-16">
           <a
             href="#/lab"
-            className="group inline-flex items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.24em] text-smoke transition-colors duration-300 hover:text-ink"
+            className="group inline-flex min-h-[44px] items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.24em] text-smoke transition-colors duration-300 hover:text-ink"
           >
             <span
               className="transition-transform duration-300 group-hover:-translate-x-1"
@@ -706,7 +880,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             </span>
             <span className="h-3 w-px bg-clay" aria-hidden="true" />
             <span className="font-mono text-[10px] uppercase tracking-[0.24em] text-smoke">
-              Year {String(experiment.yearNumber).padStart(2, "0")}
+              {experiment.yearNumber > 0 ? `Year ${String(experiment.yearNumber).padStart(2, "0")}` : "General laboratory"}
             </span>
           </p>
 
@@ -722,14 +896,20 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
                 <span className="relative h-1.5 w-1.5 rounded-full bg-ember" />
               </span>
               <span className="font-mono text-[9.5px] font-medium uppercase tracking-[0.2em] text-bone">
-                {titration ? "Interactive experiment" : "Engine demonstration"}
+                {labels.kind}
               </span>
             </span>
             <span className="rounded-full border border-clay bg-white/60 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.18em] text-smoke">
-              {titration
-                ? "Scientific procedure verification required"
-                : "Not a scientific experiment"}
+              {labels.verification}
             </span>
+            {labels.related && (
+              <a
+                href={scopedHref(`/lab/experiment/${labels.related.slug}`, scope)}
+                className="rounded-full border border-clay bg-white/60 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.18em] text-ink underline-offset-4 hover:underline"
+              >
+                {labels.related.label} →
+              </a>
+            )}
             <EvidencePanel
               references={evidence}
               contextLabel={experiment.title}
@@ -739,7 +919,7 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
               type="button"
               onClick={restartExperiment}
               data-restart-button
-              className="cursor-pointer rounded-full border border-clay bg-white/60 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.18em] text-smoke transition-colors duration-300 hover:border-ink/35 hover:text-ink"
+              className="inline-flex min-h-[44px] cursor-pointer items-center rounded-full border border-clay bg-white/60 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.18em] text-smoke transition-colors duration-300 hover:border-ink/35 hover:text-ink"
             >
               ↻ Restart
             </button>
@@ -755,12 +935,19 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           bank={vivaBank}
           state={state}
           theme={theme}
+          practicalNotCredited={practicalNotCredited}
+          labelNote={
+            beerLambert
+              ? "Self-attested mastery, recorded on this device only. Not verified by a teacher or institution."
+              : undefined
+          }
           onExit={() => {
             setStage("result");
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
           onReview={(concept) => {
             recordEvent({
+            scope,
               type: "conceptReviewed",
               experimentId: experiment.id,
               subjectId: experiment.subjectId,
@@ -773,16 +960,9 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             ).matches;
             window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
           }}
-          onComplete={(result) => {
-            setVivaResult(result);
-            recordViva({
-              experimentId: experiment.id,
-              mastery: result.mastery as MasteryStatus,
-              accuracy: result.accuracy,
-              correct: result.correct,
-              total: result.total,
-              concepts: result.concepts,
-            });
+          onRun={({ runId, score, wrongQuestionIds }) => {
+            setVivaResult(score);
+            recordViva({ scope, experimentId: experiment.id, runId, score, wrongQuestionIds });
           }}
         />
       ) : stage === "assessment" && vivaBank ? (
@@ -809,8 +989,19 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
                 className="mt-3 font-mono text-[12px] tabular-nums"
                 style={{ color: theme.panel.muted }}
               >
-                Viva accuracy {vivaResult.accuracy.toFixed(0)}%
+                {vivaResult.answered} of {vivaResult.assigned} answered · first-try accuracy{" "}
+                {vivaResult.accuracy.toFixed(0)}%
               </p>
+              {practicalNotCredited ? (
+                <p
+                  className="mt-3 max-w-sm text-[11.5px] leading-relaxed"
+                  style={{ color: theme.panel.dim }}
+                >
+                  Not counted toward completion: this attempt's measurement and
+                  calculation are not both validated yet. Repeat the practical and take the viva again.
+                </p>
+              ) : null}
+
               <button
                 type="button"
                 onClick={() => setStage("viva")}
@@ -857,7 +1048,12 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           view={titrationView}
           theme={theme}
           onInteract={runInteraction}
-          onRepeat={() => repeatTitrationActions().forEach(dispatch)}
+          onRepeat={() => {
+            /* A repeat starts a new bench run: the typed calculation evidence from
+               the overshot run must not carry over. */
+            repeatTitrationActions().forEach(dispatch);
+            setCalcValues({});
+          }}
           onRestart={restartExperiment}
           onContinue={() => {
             if (stage === "prepare") {
@@ -933,7 +1129,18 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
             window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
           }}
-          onComplete={() => undefined}
+          onComplete={({ procedureComplete }) => {
+            if (procedureComplete) {
+              recordProcedureCompleted(scope, experiment.id);
+              recordEvent({
+            scope,
+                type: "simulationCompleted",
+                experimentId: experiment.id,
+                subjectId: experiment.subjectId,
+                label: `Completed procedure — ${experiment.title}`,
+              });
+            }
+          }}
         />
       ) : immersive && clinicalActivity && activityData ? (
         <ActivityRunner
@@ -947,23 +1154,13 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
             window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
           }}
-          onComplete={(concepts) => {
-            const correct = Object.values(concepts).filter(Boolean).length;
-            const total = Object.keys(concepts).length;
-            recordViva({
-              experimentId: experiment.id,
-              mastery:
-                total > 0 && correct === total
-                  ? "MASTERED"
-                  : correct > 0
-                    ? "UNDERSTOOD"
-                    : "NEEDS REVIEW",
-              accuracy: total > 0 ? (correct / total) * 100 : 0,
-              correct,
-              total,
-              concepts,
-            });
+          onComplete={({ procedureComplete }) => {
+            /* Decisions establish procedure completion only. Mastery is
+               awarded from a complete viva, never from these choices. */
+            if (!procedureComplete) return;
+            recordProcedureCompleted(scope, experiment.id);
             recordEvent({
+            scope,
               type:
                 activityData.kind === "MEDICATION_REVIEW"
                   ? "medicationReviewCompleted"
@@ -972,9 +1169,24 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
                     : "hospitalSimulationCompleted",
               experimentId: experiment.id,
               subjectId: experiment.subjectId,
-              label: `Completed ${experiment.title}`,
+              label: `Completed procedure — ${experiment.title}`,
             });
           }}
+        />
+      ) : immersive && beerLambert ? (
+        <BeerLambertLab
+          experiment={experiment}
+          state={state}
+          theme={theme}
+          onInteract={runInteraction}
+          onSettle={settleBeerLambert}
+          onRestart={restartExperiment}
+          onContinue={() => {
+            setStage("observe");
+            const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+          }}
+          canContinue={procedureDone}
         />
       ) : immersive && dilution ? (
         <DilutionLab
@@ -985,7 +1197,18 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           onInteract={runInteraction}
           onRestart={restartExperiment}
           onContinue={() => {
-            setStage("observe");
+            /* Prepare → Perform → Observe. Perform must not be skipped. */
+            if (stage === "prepare") {
+              const firstPerform = experiment.steps.find(
+                (st) => st.phase === "perform"
+              );
+              if (firstPerform) {
+                dispatch({ type: "SET_STEP", index: firstPerform.index });
+              }
+              setStage("perform");
+            } else {
+              setStage("observe");
+            }
             const reduce = window.matchMedia(
               "(prefers-reduced-motion: reduce)"
             ).matches;
@@ -1055,8 +1278,74 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
             <StageObserve state={state} />
           ))}
 
+        {stage === "observe" && beerLambert && (
+          <div className="mt-6 max-w-2xl rounded-[24px] border p-4 sm:p-6" style={{ background: theme.panel.background, borderColor: theme.panel.border }}>
+            <BeerLambertGraph
+              points={beerLambertPoints(state)}
+              unknownAbsorbance={beerLambertUnknownAbsorbance(state)}
+              tone="dark"
+            />
+          </div>
+        )}
+
+        {stage === "observe" && state.observations.length > 0 && (
+          <div className="mt-8">
+            <button
+              type="button"
+              data-observe-continue
+              onClick={() => {
+                setStage("calculate");
+                const reduce = window.matchMedia(
+                  "(prefers-reduced-motion: reduce)"
+                ).matches;
+                window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+              }}
+              className="group inline-flex min-h-[44px] cursor-pointer items-center gap-3 rounded-full bg-ink px-8 py-4 text-sm font-semibold text-bone transition-all duration-300 hover:bg-ember-deep active:scale-[0.98]"
+            >
+              Continue to Calculate
+              <span
+                className="transition-transform duration-300 group-hover:translate-x-1"
+                aria-hidden="true"
+              >
+                →
+              </span>
+            </button>
+          </div>
+        )}
+
         {stage === "calculate" &&
-          (titration ? (
+          (beerLambert ? (
+            <>
+              <BeerLambertCalculate
+                state={state}
+                values={calcValues}
+                onChange={(id, value) => setCalcValues((prev) => ({ ...prev, [id]: value }))}
+              />
+              <div className="mt-8">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStage("interpret");
+                    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+                  }}
+                  className="min-h-[44px] cursor-pointer rounded-full bg-ink px-8 py-4 text-sm font-semibold text-bone"
+                >
+                  Continue to Interpret →
+                </button>
+              </div>
+            </>
+          ) : dilution ? (
+            <DilutionCalculate
+              experiment={experiment}
+              model={dilution}
+              state={state}
+              values={calcValues}
+              onChange={(id, value) =>
+                setCalcValues((prev) => ({ ...prev, [id]: value }))
+              }
+            />
+          ) : titration ? (
             <TitrationCalculate
               experiment={experiment}
               state={state}
@@ -1088,17 +1377,41 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
           (titration ? (
             <TitrationInterpret result={titrationResult} />
           ) : immersiveLab ? (
-            <LabInterpret experiment={experiment} theme={theme} />
+            <LabInterpret
+              experiment={experiment}
+              theme={theme}
+              hasEnteredValues={experiment.calculations.some((def) =>
+                def.inputs.some((input) => (calcValues[input.id] ?? "").trim() !== "")
+              )}
+            />
           ) : (
             <StageInterpret />
           ))}
+
+        {stage === "interpret" && beerLambert && (
+          <div className="mt-8">
+            <button
+              type="button"
+              onClick={() => {
+                setStage("result");
+                const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+              }}
+              className="min-h-[44px] cursor-pointer rounded-full bg-ink px-8 py-4 text-sm font-semibold text-bone"
+            >
+              Continue to Result →
+            </button>
+          </div>
+        )}
 
         {stage === "result" &&
           (titration ? (
             <TitrationResult
               experiment={experiment}
+              model={titration}
               state={state}
               result={titrationResult}
+              values={calcValues}
               onStartViva={() => {
               setStage("viva");
               const reduce = window.matchMedia(
@@ -1107,6 +1420,56 @@ export default function ExperimentShell({ experiment }: { experiment: Experiment
               window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
             }}
             />
+          ) : beerLambert ? (
+            <>
+              <BeerLambertResult state={state} values={calcValues} />
+              <LabResult
+                experiment={experiment}
+                state={state}
+                theme={theme}
+                calculated={[
+                  { label: "Your slope (typed)", value: calcValues[BL_SLOPE_ID] ? `${calcValues[BL_SLOPE_ID]} AU per mg/L` : "—" },
+                  { label: "Your unknown (typed)", value: calcValues[BL_UNKNOWN_ID] ? `${calcValues[BL_UNKNOWN_ID]} mg/L` : "—" },
+                ]}
+                onStartViva={() => {
+                  setStage("viva");
+                  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                  window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+                }}
+              />
+              <TeachBackPanel scope={scope} experimentId={experiment.id} />
+            </>
+          ) : dilution && dilutionAssessment ? (
+            <>
+              <DilutionResult
+                experiment={experiment}
+                model={dilution}
+                state={state}
+                assessment={dilutionAssessment}
+              />
+              <LabResult
+                experiment={experiment}
+                state={state}
+                theme={theme}
+                calculated={[
+                  {
+                    label: "Your aliquot (typed, self-checked)",
+                    value:
+                      dilutionAssessment.studentAliquot !== null
+                        ? `${dilutionAssessment.studentAliquot} mL`
+                        : "—",
+                  },
+                ]}
+                onStartViva={() => {
+                  setStage("viva");
+                  const reduce = window.matchMedia(
+                    "(prefers-reduced-motion: reduce)"
+                  ).matches;
+                  window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+                }}
+              />
+              <TeachBackPanel scope={scope} experimentId={experiment.id} />
+            </>
           ) : immersiveLab ? (
             <LabResult
               experiment={experiment}

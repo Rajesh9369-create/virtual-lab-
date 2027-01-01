@@ -151,7 +151,21 @@ export function clinicalReducer(
   }
 }
 
-/** Concepts answered correctly, for mastery recording. */
+/** Procedure completeness for the clinical case: every decision stage chosen. */
+export function clinicalProcedureStatus(
+  clinicalCase: ClinicalCase,
+  chosen: Record<string, string>
+): { required: number; answered: number; complete: boolean } {
+  const required = clinicalCase.stages.filter((s) => s.choice);
+  const answered = required.filter((s) => chosen[s.id] !== undefined).length;
+  return {
+    required: required.length,
+    answered,
+    complete: required.length > 0 && answered === required.length,
+  };
+}
+
+/** Answered decision stages. NOT mastery evidence on its own. */
 export function clinicalConceptResults(
   clinicalCase: ClinicalCase,
   chosen: Record<string, string>

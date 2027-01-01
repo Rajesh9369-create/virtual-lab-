@@ -1,5 +1,12 @@
 import { useMemo, useState } from "react";
-import { useProgress, resetProgress } from "../progress/store";
+import { useLegacyProgress, useProgress, resetProgress } from "../progress/store";
+import {
+  PROGRESS_SCOPES,
+  SCOPE_LABEL,
+  scopedHref,
+  type ProgressScope,
+  type ProgressScopeKey,
+} from "../progress/scope";
 import {
   continueTarget,
   experimentProgress,
@@ -8,14 +15,29 @@ import {
   overallMastery,
   subjectProgress,
   summarise,
+  CONCEPT_STATUS_COLOUR,
+  CONCEPT_STATUS_LABEL,
 } from "../progress/derive";
 import {
   EXPERIMENT_STATUS_COLOUR,
   EXPERIMENT_STATUS_LABEL,
 } from "../progress/types";
 import { MASTERY_COLOUR } from "../engine/viva";
-import { LIBRARY } from "../data/experiments";
+import { PUBLIC_LIBRARY as LIBRARY } from "../data/experiments";
 import { DOMAIN_VISUALS } from "../data/visuals";
+import { vivaBankFor } from "../data/viva";
+import { revisionSuggestions, type RevisionCatalogue } from "../progress/revision";
+
+/* Catalogue for Revision: only available experiments, and only prompts that exist in the bank. */
+const REVISION_CATALOGUE: RevisionCatalogue = {
+  experiments: LIBRARY.filter((e) => e.status === "AVAILABLE" && e.experiment).map((e) => ({
+    id: e.experiment!.id,
+    slug: e.slug,
+    title: e.title,
+  })),
+  questionPrompt: (experimentId, questionId) =>
+    vivaBankFor(experimentId)?.questions.find((q) => q.id === questionId)?.prompt,
+};
 
 /* ------------------------------------------------------------- Primitives */
 
@@ -81,12 +103,76 @@ function Bar({ ratio, colour }: { ratio: number; colour: string }) {
 
 /* ------------------------------------------------------------------- Page */
 
-export default function Progress() {
-  const progress = useProgress();
+/** Progress route. Each view shows exactly one scope; nothing is mixed. */
+export default function Progress({ scope }: { scope: ProgressScopeKey }) {
+  if (scope === "legacy") return <LegacyProgressView />;
+  return <ScopedProgressView scope={scope} />;
+}
+
+/** Scope switch: one link per programme / general practice, plus the legacy bucket. */
+function ScopeSwitch({ current }: { current: ProgressScopeKey }) {
+  const keys: ProgressScopeKey[] = [...PROGRESS_SCOPES, "legacy"];
+  return (
+    <nav aria-label="Progress scope" className="mt-6 flex flex-wrap gap-2">
+      {keys.map((key) => {
+        const active = key === current;
+        return (
+          <a
+            key={key}
+            href={`#/progress?ctx=${key}`}
+            aria-current={active ? "page" : undefined}
+            className={`inline-flex min-h-[44px] items-center rounded-full border px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] transition-colors duration-300 ${
+              active ? "border-ember bg-ember/10 text-ink" : "border-clay text-smoke hover:text-ink"
+            }`}
+          >
+            {SCOPE_LABEL[key]}
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Legacy, unassigned records. Shown as a history only. No coverage or mastery. */
+function LegacyProgressView() {
+  const legacy = useLegacyProgress();
+  const total = legacy.events.length;
+  return (
+    <section aria-labelledby="legacy-heading" className="container py-16">
+      <p className="font-mono text-[11px] font-medium uppercase tracking-[0.32em] text-smoke">
+        Progress
+      </p>
+      <h1 id="legacy-heading" className="mt-6 text-4xl font-semibold tracking-[-0.03em] text-ink">
+        Legacy records, unassigned<span className="text-ember">.</span>
+      </h1>
+      <ScopeSwitch current="legacy" />
+      <p className="mt-8 max-w-2xl text-sm leading-relaxed text-smoke">
+        {total === 1 ? "This 1 event was" : `These ${total} events were`} saved before
+        progress was recorded per programme, so {total === 1 ? "its" : "their"} programme is unknown. They are not counted
+        toward any programme's coverage, mastery or percentages, and they are kept
+        unchanged.
+      </p>
+      <ul className="mt-8 space-y-2">
+        {legacy.events.slice(0, 50).map((e) => (
+          <li key={e.id} className="text-sm text-ink">
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-smoke">
+              Legacy, unassigned ·{" "}
+            </span>
+            {e.label}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ScopedProgressView({ scope }: { scope: ProgressScope }) {
+  const progress = useProgress(scope);
   const [confirmReset, setConfirmReset] = useState(false);
 
   const summary = useMemo(() => summarise(progress), [progress]);
-  const target = useMemo(() => continueTarget(progress), [progress]);
+  const target = useMemo(() => continueTarget(progress, scope), [progress, scope]);
+  const revision = useMemo(() => revisionSuggestions(progress, scope, REVISION_CATALOGUE), [progress, scope]);
   const mastery = useMemo(() => masteryViews(progress), [progress]);
   const band = useMemo(() => overallMastery(progress), [progress]);
   const subjects = useMemo(() => subjectProgress(progress), [progress]);
@@ -147,6 +233,10 @@ export default function Progress() {
             Your lab journey starts here
             <span className="text-ember">.</span>
           </h1>
+          <div className="flex justify-center">
+            <ScopeSwitch current={scope} />
+          </div>
+          <p className="mt-6 text-sm text-smoke" data-revision-empty>Nothing to revise yet.</p>
 
           <div className="mx-auto mt-9 grid max-w-2xl gap-px overflow-hidden rounded-2xl border border-clay bg-clay/70 sm:grid-cols-2">
             {[
@@ -233,6 +323,7 @@ export default function Progress() {
               </div>
             )}
           </div>
+          <ScopeSwitch current={scope} />
         </div>
       </header>
 
@@ -274,7 +365,7 @@ export default function Progress() {
                   : 0
               }
               colour="#17B47C"
-              label="Mastery"
+              label="Self-attested, this device"
               value={`${summary.conceptsMastered}`}
               sub={`of ${summary.conceptsSeen} concepts seen`}
             />
@@ -325,6 +416,43 @@ export default function Progress() {
         </section>
       )}
 
+      {/* Revision: self-study suggestions from this scope's own events */}
+      <section aria-labelledby="revision-heading" className="border-b border-clay/70">
+        <div className="container py-10">
+          <h2 id="revision-heading" className="font-mono text-[9.5px] uppercase tracking-[0.26em] text-smoke">
+            Revision
+          </h2>
+          <p className="mt-2 max-w-2xl text-xs leading-relaxed text-smoke">
+            Self-study suggestions from your own activity in {SCOPE_LABEL[scope]} on this device.
+            They are not an assessment and do not change your mastery or completion.
+          </p>
+          {revision.length === 0 ? (
+            <p className="mt-5 text-sm text-ink" data-revision-empty>Nothing to revise yet.</p>
+          ) : (
+            <ul className="mt-5 grid gap-3 md:grid-cols-2">
+              {revision.map((item) => (
+                <li key={item.key} data-revision-item={item.kind}>
+                  <a
+                    href={item.href}
+                    className="block rounded-[18px] border border-clay bg-white p-4 transition-colors hover:border-ember"
+                  >
+                    <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-ember-deep">
+                      {item.kind === "practical"
+                        ? "Repeat the practical"
+                        : item.kind === "viva-question"
+                          ? "Revise a viva question"
+                          : "Next step"}
+                    </span>
+                    <span className="mt-2 block text-sm font-medium leading-snug text-ink">{item.title}</span>
+                    <span className="mt-1.5 block text-[12.5px] leading-relaxed text-smoke">{item.reason}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
       {/* Experiments */}
       <section aria-labelledby="experiments-heading" className="border-b border-clay/70">
         <div className="container py-12">
@@ -355,7 +483,7 @@ export default function Progress() {
                 return (
                   <li key={view.experimentId}>
                     <a
-                      href={`#/lab/experiment/${entry.slug}`}
+                      href={scopedHref(`/lab/experiment/${entry.slug}`, scope)}
                       className="group flex flex-wrap items-center gap-x-5 gap-y-4 rounded-[20px] border border-clay bg-white/70 p-4 transition-all duration-300 hover:border-ink/25 hover:bg-white"
                     >
                       <span className="relative block h-14 w-20 shrink-0 overflow-hidden rounded-xl">
@@ -404,7 +532,12 @@ export default function Progress() {
                         </span>
                         {view.vivaAccuracy !== null && (
                           <span className="font-mono text-[10px] tabular-nums text-smoke">
-                            viva {view.vivaAccuracy.toFixed(0)}%
+                            viva {view.vivaAccuracy.toFixed(0)}% first try
+                          </span>
+                        )}
+                        {view.vivaAccuracy === null && view.vivaInProgress && (
+                          <span className="font-mono text-[10px] tabular-nums text-smoke">
+                            viva {view.vivaInProgress.answered}/{view.vivaInProgress.assigned} answered
                           </span>
                         )}
                       </span>
@@ -427,8 +560,9 @@ export default function Progress() {
                   Current learning mastery
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-smoke">
-                  Concept by concept, from your viva answers in this session and
-                  on this device.
+                  Concept by concept, from completed viva runs on this device.
+                  Self-attested on this device; not verified.
+                  Counts use first attempts only; retries are kept separately.
                 </p>
               </div>
               <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-smoke/70">
@@ -449,21 +583,22 @@ export default function Progress() {
                     <span
                       className="shrink-0 rounded-full px-2 py-0.5 font-mono text-[8px] font-semibold uppercase tracking-[0.14em]"
                       style={{
-                        background: `${MASTERY_COLOUR[m.status]}1A`,
-                        color: MASTERY_COLOUR[m.status],
+                        background: `${CONCEPT_STATUS_COLOUR[m.status]}1A`,
+                        color: CONCEPT_STATUS_COLOUR[m.status],
                       }}
                     >
-                      {m.status}
+                      {CONCEPT_STATUS_LABEL[m.status]}
                     </span>
                   </div>
                   <div className="mt-3">
                     <Bar
                       ratio={m.attempts > 0 ? m.correctAnswers / m.attempts : 0}
-                      colour={MASTERY_COLOUR[m.status]}
+                      colour={CONCEPT_STATUS_COLOUR[m.status]}
                     />
                   </div>
                   <p className="mt-2 font-mono text-[9.5px] tabular-nums text-smoke/80">
-                    {m.correctAnswers}/{m.attempts} correct
+                    {m.correctAnswers}/{m.attempts} correct first try
+                    {m.assigned > 0 && ` · ${m.attempts}/${m.assigned} questions`}
                   </p>
                 </li>
               ))}
@@ -517,7 +652,7 @@ export default function Progress() {
                         </span>
                         {s.vivaAverage !== null && (
                           <span className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-ember-deep">
-                            viva {s.vivaAverage.toFixed(0)}%
+                            viva {s.vivaAverage.toFixed(0)}% first try
                           </span>
                         )}
                       </div>
@@ -542,12 +677,12 @@ export default function Progress() {
                 <button
                   type="button"
                   onClick={() => {
-                    resetProgress();
+                    resetProgress(scope);
                     setConfirmReset(false);
                   }}
                   className="cursor-pointer rounded-full border border-ember/60 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-ember-deep"
                 >
-                  Clear everything
+                  Clear {SCOPE_LABEL[scope]}
                 </button>
                 <button
                   type="button"

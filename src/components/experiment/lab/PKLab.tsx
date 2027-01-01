@@ -152,6 +152,20 @@ export default function PKLab({
     },
   ];
 
+  /* A recorded reading is stale when its live parameter has since moved. The
+     recording itself is never changed by this check. */
+  const pkStale = (
+    [
+      ["obs-pk-dose", params.dose],
+      ["obs-pk-volume", params.volume],
+      ["obs-pk-clearance", params.clearance],
+      ["obs-pk-reference", params.reference],
+    ] as const
+  ).some(([id, live]) => {
+    const recorded = state.observations.find((o) => o.id === id);
+    return recorded !== undefined && recorded.value !== live;
+  });
+
   const sliders = [
     { key: PK_KEYS.dose, range: model.dose, value: params.dose, id: "pk-dose" },
     {
@@ -175,7 +189,7 @@ export default function PKLab({
   ];
 
   return (
-    <div className="flex h-[calc(100dvh-76px)] min-h-[520px] w-full flex-col overflow-hidden">
+    <div className="flex w-full flex-col lg:h-[calc(100dvh-76px)] lg:min-h-[520px] lg:overflow-hidden">
       {/* ================= TOP BAR ================= */}
       <div
         className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 sm:px-5"
@@ -632,7 +646,7 @@ export default function PKLab({
                           Number(e.target.value)
                         );
                       }}
-                      className="mt-2 h-6 w-full cursor-pointer appearance-none rounded-full sm:h-2"
+                      className="mt-2 h-11 w-full cursor-pointer appearance-none rounded-full touch-pan-y sm:h-2"
                       style={{
                         background: "rgba(180,170,255,0.16)",
                         accentColor: theme.accent,
@@ -648,6 +662,15 @@ export default function PKLab({
             >
               Educational simulation ranges — not clinical values.
             </p>
+            {pkStale && (
+              <p
+                role="status"
+                className="mt-2 text-[10.5px] leading-snug"
+                style={{ color: theme.status.warn }}
+              >
+                Parameters changed since your last recording. Observations and the calculation still use the recorded values until you record again.
+              </p>
+            )}
           </div>
 
           {/* EQUATION */}

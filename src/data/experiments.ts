@@ -12,6 +12,7 @@
  * pharmacopoeial status is asserted.
  */
 import type { DevelopmentStatus, SourceMeta } from "./curriculum";
+import { isDevelopmentOnly, isPubliclyListed, isRoutable } from "./presentation";
 import type { ExperimentType } from "../engine/types";
 import type { VisualAsset } from "./visuals";
 import { DOMAIN_VISUALS } from "./visuals";
@@ -29,6 +30,7 @@ import {
   MEDICATION_REVIEW_EXPERIMENT,
 } from "./clinicalActivities";
 import type { Experiment } from "../engine/types";
+import { BEER_LAMBERT_EXPERIMENT } from "./beerLambert";
 
 const vReq = (note?: string): SourceMeta => ({
   status: "VERIFICATION_REQUIRED",
@@ -55,7 +57,7 @@ export const TITRATION_EXPERIMENT: Experiment = {
   status: "AVAILABLE",
   source: {
     status: "VERIFICATION_REQUIRED",
-    note: "Standard educational acid–base titration. Procedure specifics, concentrations and apparatus details are educational simulation parameters pending verification. No pharmacopoeial status is claimed.",
+    note: "Strong acid / strong base, 1:1, 25 °C (Kw 1.0×10⁻¹⁴), ideal solution. Concentrations, aliquot and indicator constants are educational simulation parameters pending verification. Weak acids and bases are not modelled. No pharmacopoeial status is claimed.",
   },
 
   themeId: "analytical-lab",
@@ -86,10 +88,14 @@ export const TITRATION_EXPERIMENT: Experiment = {
         name: "Phenolphthalein",
         acidicColour: "#E4ECEE",
         basicColour: "#D96BA0",
-        note: "Colourless in acidic solution, pink in basic solution.",
+        note: "Colourless in acidic solution, pink in basic solution. pKa 9.3; transition pH 8.3–10.0 (educational values, SOURCE VERIFICATION REQUIRED).",
+        pKa: 9.3,
+        transitionLow: 8.3,
+        transitionHigh: 10.0,
       },
-      endpointWindow: 0.1,
-      dropVolume: 0.05,
+      /* One simulated increment = the burette control resolution, so the
+         indicator endpoint is reachable (a real drop is about 0.05 mL). */
+      dropVolume: 0.01,
     },
   },
 
@@ -268,7 +274,7 @@ export const TITRATION_EXPERIMENT: Experiment = {
           type: "adjust",
           targetId: "app-burette",
           label: "Volume of base delivered",
-          range: { min: 0, max: 25, step: 0.05, initial: 0, unit: "mL" },
+          range: { min: 0, max: 25, step: 0.01, initial: 0, unit: "mL" },
         },
       ],
       status: "AVAILABLE",
@@ -619,7 +625,7 @@ export const PK_EXPERIMENT: Experiment = {
       id: "calc-pk-half-life",
       label: "Half-life",
       formulaKey: "pk-half-life",
-      expression: "t½ = 0.693 × V ÷ CL",
+      expression: "t½ = ln 2 × V ÷ CL",
       inputs: [
         { id: "in-pk-volume", label: "Volume of distribution", unit: "L", fromObservationId: "obs-pk-volume", required: true },
         { id: "in-pk-clearance", label: "Clearance", unit: "L/h", fromObservationId: "obs-pk-clearance", required: true },
@@ -691,8 +697,10 @@ export const DILUTION_EXPERIMENT: Experiment = {
       stockConcentration: 1,
       stockConcentrationUnit: "mol/L",
       targetConcentration: { min: 0.05, max: 0.5, step: 0.01, initial: 0.1, unit: "mol/L", label: "Target concentration" },
-      targetVolume: { min: 50, max: 250, step: 5, initial: 100, unit: "mL", label: "Final volume" },
-      flaskVolume: 250,
+      targetVolume: { min: 50, max: 250, step: 50, initial: 100, unit: "mL", label: "Final volume" },
+      vesselVolumes: [50, 100, 250],
+      aliquotRange: { min: 1, max: 50, step: 0.5, initial: 5, unit: "mL", label: "Stock aliquot" },
+      stockBottleVolume: 500,
     },
   },
 
@@ -768,18 +776,18 @@ export const DILUTION_EXPERIMENT: Experiment = {
 
   calculations: [
     {
-      id: "calc-dil-achieved",
-      label: "Concentration achieved",
-      formulaKey: "dilution-achieved-concentration",
-      expression: "C2 = C1 × V1 ÷ V2",
+      id: "calc-dil-aliquot",
+      label: "Aliquot to transfer",
+      formulaKey: "dilution-aliquot",
+      expression: "V₁ = C₂ × V₂ ÷ C₁",
       inputs: [
-        { id: "in-dilution-stock", label: "Stock concentration", unit: "mol/L", defaultValue: 1, required: true },
-        { id: "in-dilution-transferred", label: "Aliquot transferred", unit: "mL", fromObservationId: "obs-dil-aliquot", required: true },
+        { id: "in-dilution-target", label: "Target concentration", unit: "mol/L", fromObservationId: "obs-dil-target", required: true },
         { id: "in-dilution-final", label: "Final volume", unit: "mL", fromObservationId: "obs-dil-volume", required: true },
+        { id: "in-dilution-stock", label: "Stock concentration", unit: "mol/L", defaultValue: 1, required: true },
       ],
-      output: { label: "Concentration achieved", unit: "mol/L", figures: 4 },
+      output: { label: "Aliquot to transfer", unit: "mL", figures: 4 },
       status: "AVAILABLE",
-      source: { status: "NON_IP_EDUCATIONAL", note: "Conservation of solute on dilution." },
+      source: { status: "NON_IP_EDUCATIONAL", note: "Conservation of solute on dilution (C₁V₁ = C₂V₂). Simulation parameters are educational." },
     },
   ],
 
@@ -846,36 +854,6 @@ const PLANNED: PlannedEntry[] = [
     note: "Specimen content pending verification — no monograph is reproduced.",
   },
   {
-    slug: "dose-response-relationship",
-    title: "Dose–Response Relationship",
-    domain: "Pharmacology",
-    type: "BIOLOGICAL_RESPONSE",
-    shortDescription: "Explore how response changes with dose and receptor occupancy.",
-    interactionLabel: "Response curves",
-    status: "PLANNED",
-    note: "Model parameters pending verification.",
-  },
-  {
-    slug: "clinical-case-medication-review",
-    title: "Medication Review — Clinical Case",
-    domain: "Clinical Pharmacy",
-    type: "CLINICAL_CASE",
-    shortDescription: "Work through a patient case and review the medication list.",
-    interactionLabel: "Case reasoning",
-    status: "PLANNED",
-    note: "Case content pending verification. No patient data is invented.",
-  },
-  {
-    slug: "hospital-pharmacy-dispensing-workflow",
-    title: "Dispensing Workflow",
-    domain: "Hospital Pharmacy",
-    type: "HOSPITAL_WORKFLOW",
-    shortDescription: "Follow a prescription through receipt, check and dispensing.",
-    interactionLabel: "Workflow",
-    status: "PLANNED",
-    note: "Workflow steps pending verification.",
-  },
-  {
     slug: "study-design-and-data-interpretation",
     title: "Study Design & Data Interpretation",
     domain: "Clinical Research",
@@ -936,6 +914,17 @@ export const LIBRARY: LibraryEntry[] = [
     status: DILUTION_EXPERIMENT.status,
     experiment: DILUTION_EXPERIMENT,
     visual: DOMAIN_VISUALS["Pharmaceutics"],
+  },
+  {
+    slug: BEER_LAMBERT_EXPERIMENT.slug,
+    title: BEER_LAMBERT_EXPERIMENT.title,
+    domain: BEER_LAMBERT_EXPERIMENT.domain,
+    type: BEER_LAMBERT_EXPERIMENT.type,
+    shortDescription: BEER_LAMBERT_EXPERIMENT.shortDescription,
+    interactionLabel: BEER_LAMBERT_EXPERIMENT.interactionLabel,
+    status: BEER_LAMBERT_EXPERIMENT.status,
+    experiment: BEER_LAMBERT_EXPERIMENT,
+    visual: DOMAIN_VISUALS["Pharmaceutical Analysis"],
   },
   {
     slug: DOSE_RESPONSE_SIMULATION.slug,
@@ -1058,8 +1047,18 @@ export const LIBRARY_DOMAINS: string[] = [
   ...new Set(LIBRARY.map((e) => e.domain)),
 ];
 
+/** Entries a student can see: listed records only (no internal demos, no duplicates). */
+export const PUBLIC_LIBRARY: LibraryEntry[] = LIBRARY.filter((e) =>
+  e.experiment ? isPubliclyListed(e.experiment.id) : true
+);
+
+/** Domains of the public library only, so the filter never offers an empty domain. */
+export const PUBLIC_LIBRARY_DOMAINS: string[] = [
+  ...new Set(PUBLIC_LIBRARY.map((e) => e.domain)),
+];
+
 export function findLibraryEntry(slug: string): LibraryEntry | undefined {
-  return LIBRARY.find((e) => e.slug === slug);
+  return PUBLIC_LIBRARY.find((e) => e.slug === slug);
 }
 
 /** Bench experiments and advanced simulations, all rendered by one engine. */
@@ -1068,6 +1067,7 @@ export const EXPERIMENTS: Experiment[] = [
   PK_EXPERIMENT,
   DILUTION_EXPERIMENT,
   FRAMEWORK_EXPERIMENT,
+  BEER_LAMBERT_EXPERIMENT,
   DOSE_RESPONSE_SIMULATION,
   PK_DYNAMICS_SIMULATION,
   CLINICAL_SIMULATION,
@@ -1079,8 +1079,22 @@ export const EXPERIMENTS: Experiment[] = [
   MEDICATION_ERROR_EXPERIMENT,
 ];
 
+/** Listed experiments: what students see in lists, subjects and progress. */
+export const PUBLIC_EXPERIMENTS: Experiment[] = EXPERIMENTS.filter((e) =>
+  isPubliclyListed(e.id)
+);
+
+/** Routable experiments: listed records plus unlisted duplicates reached by a visible link. */
 export function findExperiment(slug: string): Experiment | undefined {
-  return EXPERIMENTS.find((e) => e.slug === slug);
+  return EXPERIMENTS.find((e) => e.slug === slug && isRoutable(e.id));
+}
+
+/**
+ * Development-only lookup for internal demonstrations. Callers must check the
+ * build flag first; this function does not decide visibility by itself.
+ */
+export function findDevelopmentExperiment(slug: string): Experiment | undefined {
+  return EXPERIMENTS.find((e) => e.slug === slug && isDevelopmentOnly(e.id));
 }
 
 export function experimentPath(experiment: Experiment): string {

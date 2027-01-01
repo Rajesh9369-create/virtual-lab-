@@ -37,7 +37,7 @@ alter table topics                enable row level security;
 alter table experiments           enable row level security;
 alter table experiment_steps      enable row level security;
 alter table simulations           enable row level security;
-alter table references            enable row level security;
+alter table "references"            enable row level security;
 alter table experiment_references enable row level security;
 alter table subject_references    enable row level security;
 alter table viva_questions        enable row level security;
@@ -106,7 +106,7 @@ create policy content_read_published_steps on experiment_steps
 create policy content_read_published_simulations on simulations
   for select using (content_status = 'PUBLISHED' or is_admin());
 
-create policy content_read_published_references on references
+create policy content_read_published_references on "references"
   for select using (content_status = 'PUBLISHED' or is_admin());
 
 create policy content_read_published_viva on viva_questions
@@ -138,7 +138,7 @@ create policy content_admin_write_steps on experiment_steps
   for all using (is_admin()) with check (is_admin());
 create policy content_admin_write_simulations on simulations
   for all using (is_admin()) with check (is_admin());
-create policy content_admin_write_references on references
+create policy content_admin_write_references on "references"
   for all using (is_admin()) with check (is_admin());
 create policy content_admin_write_viva on viva_questions
   for all using (is_admin()) with check (is_admin());

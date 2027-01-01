@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import {
   EVIDENCE_FILTERS,
   REFERENCES,
@@ -9,7 +9,9 @@ import {
   type Reference,
 } from "../data/references";
 import { recordEvent } from "../progress/store";
+import { ProgressScopeContext } from "../progress/scope";
 import Reveal from "../components/Reveal";
+import { safeExternalUrl } from "@/utils/safeUrl";
 
 const STATUS_COLOUR: Record<string, string> = {
   IP_OFFICIAL: "#17B47C",
@@ -38,6 +40,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function ReferenceCard({ reference }: { reference: Reference }) {
+  const scope = useContext(ProgressScopeContext);
   const colour = STATUS_COLOUR[reference.status] ?? "#C94B12";
   const hierarchyIndex = SOURCE_HIERARCHY.indexOf(reference.sourceType);
 
@@ -102,13 +105,15 @@ function ReferenceCard({ reference }: { reference: Reference }) {
       </div>
 
       <div className="mt-auto pt-5">
-        {reference.url ? (
+        {safeExternalUrl(reference.url) ? (
           <a
-            href={reference.url}
+            href={safeExternalUrl(reference.url) ?? undefined}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() =>
+              scope &&
               recordEvent({
+                scope,
                 type: "resourceViewed",
                 label: `Viewed source — ${reference.title}`,
               })
@@ -253,7 +258,7 @@ export default function Resources() {
             <ul className="mt-4 space-y-2.5">
               {[
                 "No monograph number, edition, page, DOI, author or URL is ever invented.",
-                "Only the Indian Pharmacopoeia Commission URL published as official is treated as verified.",
+                "The Indian Pharmacopoeia 2026 publication details are verified. No pharmacopoeial procedure, formula or limit is treated as verified.",
                 "Content related to pharmacopoeial principles is labelled as related — never as based on an official method.",
                 "Simulated models, patients and pharmacies are labelled as educational simulations.",
                 "Where a source cannot be verified, that is stated rather than guessed.",

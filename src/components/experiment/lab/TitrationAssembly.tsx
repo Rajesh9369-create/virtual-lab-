@@ -1,9 +1,16 @@
+import { useCallback, useEffect, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import type { BenchItem, TitrationModel } from "../../../engine/types";
+import BuretteMagnifier from "./BuretteMagnifier";
+import BenchArt from "./BenchArt";
+import "./bench-delivery.css";
+import { PreparationOverlay, usePreparationAnimation, type PrepFlags } from "./PreparationAnimation";
 import type { ExperimentTheme } from "../../../engine/theme";
 import type { TitrationView } from "../../../engine/titration";
 import { PHASE_LABEL } from "../../../engine/titration";
-import { GlassObject } from "./LabScene";
 import { anim } from "./anim";
+
+const NO_PREP_FLAGS: PrepFlags = { buretteFilled: false, aliquotAdded: false, indicatorAdded: false };
 
 /** Design canvas for the assembled apparatus. */
 export const ASSEMBLY_DESIGN = { width: 470, height: 740 };
@@ -21,6 +28,18 @@ type Props = {
   actionFor: (item: BenchItem) => string;
   /** Extra per-object highlight colours — used by the viva to reveal answers. */
   highlights?: Record<string, string>;
+  /** Portrait phones: the lab shows the flask state as a compact overlay instead. */
+  compactFlask?: boolean;
+  /** True while the student is holding the stopcock. */
+  holding?: boolean;
+  /** Increments once per 0.05 mL physical-drop cue (five 0.01 mL steps). */
+  dropSignal?: number;
+  onStopcockDown?: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+  onStopcockUp?: () => void;
+  onStopcockClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Engine flags that trigger the preparation animations. */
+  prepFlags?: PrepFlags;
+  onPrepBusy?: (busy: boolean) => void;
 };
 
 /** Keeps a readout's text readable inside the scaled canvas. */
@@ -58,7 +77,24 @@ export default function TitrationAssembly({
   onSelectObject,
   actionFor,
   highlights,
+  compactFlask = false,
+  holding = false,
+  dropSignal = 0,
+  onStopcockDown,
+  onStopcockUp,
+  onStopcockClick,
+  prepFlags = NO_PREP_FLAGS,
+  onPrepBusy,
 }: Props) {
+  const [drops, setDrops] = useState<number[]>([]);
+  useEffect(() => {
+    if (dropSignal === 0) return;
+    setDrops((d) => [...d.slice(-3), dropSignal]);
+    const timer = setTimeout(() => setDrops((d) => d.filter((k) => k !== dropSignal)), 700);
+    return () => clearTimeout(timer);
+  }, [dropSignal]);
+  const [magnifying, setMagnifying] = useState(false);
+  const closeMagnifier = useCallback(() => setMagnifying(false), []);
   const t = theme;
   const burette = items.find((i) => i.id === "app-burette");
   const flask = items.find((i) => i.id === "app-flask");
@@ -69,6 +105,12 @@ export default function TitrationAssembly({
     : 0;
   const flaskFill =
     view.flaskVolume > 0 ? Math.min(76, 14 + view.flaskVolume * 1.7) : 0;
+
+  const reduced =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const prep = usePreparationAnimation(prepFlags, flaskFill, reduced, onPrepBusy);
 
   const recede = (id: string) =>
     targetId && targetId !== id ? "opacity-40 saturate-[0.55]" : "";
@@ -92,9 +134,7 @@ export default function TitrationAssembly({
       ? t.status.endpoint
       : view.phase === "overshot"
         ? t.status.bad
-        : view.phase === "slight-excess"
-          ? t.status.warn
-          : t.panel.muted;
+        : t.panel.muted;
 
   return (
     <div
@@ -106,6 +146,22 @@ export default function TitrationAssembly({
         transformOrigin: "bottom center",
       }}
     >
+      <BenchArt
+        buretteFill={prep.buretteVisual ?? buretteFill}
+        flaskFill={prep.flaskVisual ?? flaskFill}
+        swirl={prep.swirl}
+        flaskColour={view.phase === "empty" ? undefined : view.colour}
+        flow={holding ? "drops" : flow}
+        phase={view.phase}
+        reagentA={items.find((i) => i.id === "mat-acid")?.name ?? "Reagent A"}
+        reagentB={items.find((i) => i.id === "mat-base")?.name ?? "Reagent B"}
+        scaleMax={model.buretteCapacity}
+      />
+      <PreparationOverlay
+        state={prep}
+        dropColour={model.indicator.acidicColour}
+      />
+
       {/* ---------------- stand ---------------- */}
       {stand && (
         <button
@@ -167,43 +223,49 @@ export default function TitrationAssembly({
         >
           {(targetId === burette.id || glow(burette.id)) &&
             focus(glow(burette.id))}
-          <GlassObject shape="burette" fill={buretteFill} theme={t} />
+          <span className="block h-[380px] w-[44px]" aria-hidden="true" />
         </button>
       )}
 
-      {/* ---------------- stopcock + tip ---------------- */}
-      <div
-        className="absolute left-1/2 -translate-x-1/2"
-        style={{ top: 378 }}
-        aria-hidden="true"
-      >
-        <span
-          className="relative block h-[22px] w-[36px] rounded-[5px]"
-          style={{
-            background:
-              "linear-gradient(180deg, rgba(255,255,255,0.48), rgba(255,255,255,0.14))",
-            boxShadow: "inset 0 0 0 1px rgba(220,238,255,0.4)",
-          }}
-        >
-          <span
-            className="absolute left-1/2 top-1/2 h-[11px] w-[48px] rounded-[5px]"
-            style={{
-              ...anim.objectRotate(flow === "none" ? -58 : 0, 540),
-              background: "linear-gradient(180deg,#F58B4D,#C94B12)",
-              boxShadow: "0 4px 11px rgba(0,0,0,0.6)",
-              translate: "-50% -50%",
-            }}
-          />
-        </span>
-        <span
-          className="mx-auto block h-[34px] w-[13px]"
-          style={{
-            background:
-              "linear-gradient(90deg, rgba(255,255,255,0.2), rgba(255,255,255,0.52) 45%, rgba(255,255,255,0.16))",
-            clipPath: "polygon(15% 0, 85% 0, 66% 100%, 34% 100%)",
-          }}
+      {/* ---------------- reagent bottles: directly selectable ---------------- */}
+      {[
+        { id: "mat-acid", left: 356, label: "acid" },
+        { id: "mat-base", left: 394, label: "base" },
+      ].map((r) => {
+        const item = items.find((i) => i.id === r.id);
+        if (!item) return null;
+        return (
+          <button
+            key={r.id}
+            type="button"
+            onClick={() => onSelectObject(item)}
+            aria-label={`${item.name} reagent bottle. ${actionFor(item)}`}
+            className={`pointer-events-auto absolute top-[570px] h-[90px] w-[38px] cursor-pointer rounded-xl bg-transparent focus:outline-none focus-visible:ring-2 transition-[filter,opacity] duration-500 ${
+              targetId === item.id ? "brightness-125" : "hover:brightness-110"
+            } ${recede(item.id)}`}
+            style={{ left: r.left, touchAction: "manipulation" }}
+          >
+            {(targetId === item.id || glow(item.id)) && focus(glow(item.id))}
+          </button>
+        );
+      })}
+
+      {/* ---------------- stopcock: hold to deliver, tap for one 0.01 mL step ---------------- */}
+      {burette && onStopcockDown && (
+        <button
+          type="button"
+          aria-label="Stopcock. Hold to deliver titrant, release to stop. Keyboard: press Enter for one 0.01 millilitre increment."
+          aria-pressed={holding}
+          onPointerDown={onStopcockDown}
+          onPointerUp={onStopcockUp}
+          onPointerCancel={onStopcockUp}
+          onPointerLeave={onStopcockUp}
+          onClick={onStopcockClick}
+          onContextMenu={(e) => e.preventDefault()}
+          className="pointer-events-auto absolute left-1/2 top-[370px] h-[60px] w-[64px] -translate-x-1/2 cursor-pointer select-none rounded-xl bg-transparent focus:outline-none focus-visible:ring-2"
+          style={{ touchAction: "none", WebkitUserSelect: "none" }}
         />
-      </div>
+      )}
 
       {/* ---------------- liquid delivery ---------------- */}
       <div
@@ -211,19 +273,9 @@ export default function TitrationAssembly({
         style={{ top: 432, height: 78 }}
         aria-hidden="true"
       >
-        {flow === "drops" &&
-          [0, 1, 2].map((i) => (
-            <span
-              key={i}
-              className={`absolute left-1/2 top-0 h-[12px] w-[9px] -translate-x-1/2 rounded-[50%] ${anim.dropFlow} motion-reduce:animate-none`}
-              style={{
-                background:
-                  "radial-gradient(circle at 34% 28%, #FFFFFF, #C4DCE2)",
-                animationDelay: `${i * 0.24}s`,
-                ["--drop-dist" as string]: "72px",
-              }}
-            />
-          ))}
+        {drops.map((k) => (
+          <span key={k} className="ba-drop" />
+        ))}
         {flow === "stream" && (
           <span
             className={`absolute left-1/2 top-0 h-[76px] w-[6px] -translate-x-1/2 origin-top rounded-full ${anim.stream} motion-reduce:animate-none`}
@@ -251,13 +303,8 @@ export default function TitrationAssembly({
         >
           {(targetId === flask.id || glow(flask.id)) &&
             focus(glow(flask.id))}
-          <GlassObject
-            shape="flask"
-            fill={flaskFill}
-            colour={view.phase === "empty" ? undefined : view.colour}
-            theme={t}
-          />
-          {(view.phase === "endpoint" || view.phase === "slight-excess") && (
+          <span className="block h-[160px] w-[190px]" aria-hidden="true" />
+          {view.phase === "endpoint" && (
             <span
               aria-hidden="true"
               className="absolute -inset-8 rounded-full"
@@ -313,11 +360,24 @@ export default function TitrationAssembly({
             >
               delivered {view.delivered.toFixed(2)} mL
             </p>
+            <button
+              type="button"
+              onClick={() => setMagnifying(true)}
+              className="mt-1.5 flex min-h-[44px] w-full items-center justify-center rounded-xl border px-3 font-mono text-[10px] uppercase tracking-[0.16em]"
+              style={{ borderColor: t.panel.border, color: t.panel.text }}
+            >
+              Magnify meniscus
+            </button>
           </div>
         </CounterScale>
       </span>
 
+      {magnifying && (
+        <BuretteMagnifier reading={view.buretteReading} capacity={model.buretteCapacity} onClose={closeMagnifier} />
+      )}
+
       {/* ---------------- flask state ---------------- */}
+      {!compactFlask && (
       <span className="absolute top-[566px] left-[calc(50%-330px)]">
         <CounterScale scale={scale} origin="right center">
           <div
@@ -358,6 +418,7 @@ export default function TitrationAssembly({
           </div>
         </CounterScale>
       </span>
+      )}
 
       {view.atEndpoint && (
         <span

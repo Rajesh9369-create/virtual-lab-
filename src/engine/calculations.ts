@@ -9,6 +9,7 @@
  * returns `null` and reports itself as not connected.
  */
 import type { CalculationDef } from "./types";
+import { DR_KB, apparentEc50 } from "./pharmacology";
 
 /** A single input feeding a calculation. */
 export interface CalculationInput {
@@ -65,7 +66,7 @@ const FORMULAS: Record<string, FormulaFn> = {
   },
 
   /**
-   * t(1/2) = 0.693 · V / CL — standard one-compartment pharmacokinetics.
+   * t(1/2) = ln 2 · V / CL — standard one-compartment pharmacokinetics.
    */
   "pk-half-life": (v) => {
     const volume = v["in-pk-volume"];
@@ -73,36 +74,51 @@ const FORMULAS: Record<string, FormulaFn> = {
     if (volume === undefined || clearance === undefined || clearance === 0) {
       return null;
     }
-    return toSignificantFigures((0.693 * volume) / clearance, 4);
+    return toSignificantFigures((Math.LN2 * volume) / clearance, 4);
   },
 
   /**
    * C2 = C1 · V1 / V2 — conservation of solute on dilution.
    */
-  "dilution-achieved-concentration": (v) => {
-    const c1 = v["in-dilution-stock"];
-    const v1 = v["in-dilution-transferred"];
+  /**
+   * V₁ = C₂ × V₂ ÷ C₁ — conservation of solute on dilution. The student's own
+   * aliquot is checked against this reference; it is never a credited automatic value.
+   */
+  "dilution-aliquot": (v) => {
+    const c2 = v["in-dilution-target"];
     const v2 = v["in-dilution-final"];
-    if (c1 === undefined || v1 === undefined || v2 === undefined || v2 === 0) {
-      return null;
-    }
-    return toSignificantFigures((c1 * v1) / v2, 4);
+    const c1 = v["in-dilution-stock"];
+    if (c2 === undefined || v2 === undefined || c1 === undefined || c1 <= 0) return null;
+    return toSignificantFigures((c2 * v2) / c1, 4);
   },
 
   /**
-   * E = Emax · C^h / (EC50^h + C^h) — standard Emax (Hill) equation.
+   * E = Emax · C^h / (EC50'^h + C^h) — standard Emax (Hill) equation.
+   * EC50' = EC50 · (1 + [B]/Kb) — competitive antagonist shift, applied with the
+   * same function as the simulation graph. Every input is required; there are
+   * no silent defaults.
    */
   "dose-response-effect": (v) => {
     const emax = v["in-dr-emax"];
     const conc = v["in-dr-concentration"];
     const ec50 = v["in-dr-ec50"];
-    if (emax === undefined || conc === undefined || ec50 === undefined || ec50 <= 0) {
+    const hill = v["in-dr-hill"];
+    const antagonist = v["in-dr-antagonist"];
+    if ([emax, conc, ec50, hill, antagonist].some((x) => x === undefined || !Number.isFinite(x))) {
       return null;
     }
-    const hill = v["in-dr-hill"] ?? 1;
-    const num = Math.pow(conc, hill);
-    const den = Math.pow(ec50, hill) + num;
-    return den > 0 ? toSignificantFigures((emax * num) / den, 4) : null;
+    if (ec50! <= 0 || hill! <= 0 || conc! < 0 || emax! < 0 || antagonist! < 0) return null;
+    const apparent = apparentEc50({
+      concentration: conc!,
+      emax: emax!,
+      ec50: ec50!,
+      hill: hill!,
+      antagonist: antagonist!,
+      kb: DR_KB,
+    });
+    const num = Math.pow(conc!, hill!);
+    const den = Math.pow(apparent, hill!) + num;
+    return den > 0 ? toSignificantFigures((emax! * num) / den, 4) : null;
   },
 
   /**

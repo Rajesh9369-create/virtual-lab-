@@ -7,6 +7,7 @@
  * must never reach the browser.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { purgeLegacyAuthTokens, sessionAuthStorage } from "./sessionAuthStorage";
 import type {
   AdminOverview,
   Backend,
@@ -26,6 +27,17 @@ import type {
   VivaAttempt,
 } from "./types";
 
+/** The only tables an administrator can change content status on. */
+const CONTENT_TABLES = new Map<string, string>([
+  ["subject", "subjects"],
+  ["topic", "topics"],
+  ["experiment", "experiments"],
+  ["simulation", "simulations"],
+  ["viva_question", "viva_questions"],
+  ["reference", "references"],
+  ["clinical_case", "clinical_cases"],
+]);
+
 export interface SupabaseBackend extends Backend {
   readonly client: SupabaseClient;
 }
@@ -34,8 +46,14 @@ export function createSupabaseBackend(
   url: string,
   anonKey: string
 ): SupabaseBackend {
+  // Session tokens live in sessionStorage, not localStorage (see sessionAuthStorage.ts).
+  purgeLegacyAuthTokens();
   const client = createClient(url, anonKey, {
-    auth: { persistSession: true, autoRefreshToken: true },
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      storage: sessionAuthStorage,
+    },
   });
 
   return {
@@ -51,20 +69,41 @@ export function createSupabaseBackend(
     },
 
     async signUp(email, password, displayName) {
+      // The database creates the profile inside the sign-up (migration 0003).
+      // The browser never sends a role. Metadata cannot choose one.
       const { data, error } = await client.auth.signUp({
         email,
         password,
+        options: { data: { display_name: displayName } },
       });
       if (error) throw error;
       if (!data.user) throw new Error("Sign-up did not return a user");
 
-      await client.from("profiles").upsert({
-        user_id: data.user.id,
-        display_name: displayName,
-        role: "STUDENT",
-      });
+      // With confirmation enabled, Supabase returns no identities for an
+      // address that is already registered.
+      if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error("An account with this email already exists. Sign in instead.");
+      }
 
-      return { userId: data.user.id };
+      // No session means email confirmation is pending. The profile still exists.
+      if (!data.session) {
+        return { userId: data.user.id, needsEmailConfirmation: true };
+      }
+
+      // A session exists, so the profile must be readable. Fail loudly if not.
+      const { data: profileRow, error: profileError } = await client
+        .from("profiles")
+        .select("user_id")
+        .eq("user_id", data.user.id)
+        .maybeSingle();
+      if (profileError) throw profileError;
+      if (!profileRow) {
+        throw new Error(
+          "Your account was created, but your profile could not be set up. Please contact an administrator."
+        );
+      }
+
+      return { userId: data.user.id, needsEmailConfirmation: false };
     },
 
     async signIn(email, password) {
@@ -112,16 +151,19 @@ export function createSupabaseBackend(
     },
 
     async upsertProfile(userId, patch) {
-      const row: Record<string, unknown> = { user_id: userId };
+      // Students may update only their personal fields (migration 0003).
+      // Profiles are created by the database, so this is a plain UPDATE.
+      // Role and user_id are never sent.
+      const row: Record<string, unknown> = {};
       if (patch.displayName !== undefined) row.display_name = patch.displayName;
       if (patch.pharmdYear !== undefined) row.pharmd_year = patch.pharmdYear;
       if (patch.avatarUrl !== undefined) row.avatar_url = patch.avatarUrl;
 
-      const { data, error } = await client
-        .from("profiles")
-        .upsert(row)
-        .select()
-        .single();
+      const query = client.from("profiles");
+      const { data, error } =
+        Object.keys(row).length === 0
+          ? await query.select().eq("user_id", userId).single()
+          : await query.update(row).eq("user_id", userId).select().single();
       if (error) throw error;
 
       return {
@@ -510,14 +552,24 @@ export function createSupabaseBackend(
       ];
 
       for (const { table, type } of tables) {
-        const { data, error } = await client
-          .from(table)
-          .select("id, title, content_status, version");
+        // viva_questions has no title column; its prompt is question_text.
+        const columns =
+          table === "viva_questions"
+            ? "id, question_text, content_status, version"
+            : "id, title, content_status, version";
+        const { data, error } = await client.from(table).select(columns);
         if (error) continue;
-        for (const r of data ?? []) {
+        const rows = (data ?? []) as Array<{
+          id: string;
+          title?: string | null;
+          question_text?: string | null;
+          content_status: string;
+          version?: number | null;
+        }>;
+        for (const r of rows) {
           out.push({
             id: r.id,
-            title: r.title ?? r.id,
+            title: r.title ?? r.question_text ?? r.id,
             entityType: type,
             contentStatus: r.content_status as ContentStatus,
             version: r.version ?? 1,
@@ -528,7 +580,9 @@ export function createSupabaseBackend(
     },
 
     async setContentStatus(actorId, entityId, entityType, status) {
-      const table = entityType === "viva_question" ? "viva_questions" : `${entityType}s`;
+      // Explicit allow-list. Unknown entity types are rejected, never turned into a table name.
+      const table = CONTENT_TABLES.get(entityType);
+      if (!table) throw new Error(`Unsupported content type: ${String(entityType)}`);
       const { error } = await client
         .from(table)
         .update({ content_status: status })

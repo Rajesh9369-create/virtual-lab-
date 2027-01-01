@@ -1,0 +1,77 @@
+# ------------------------------------------------------------------
+# PHARMA LAB — repository hygiene
+# Ignore generated and local-only files. Never ignore source, data,
+# scientific documents, assets, or dependency lockfiles.
+# ------------------------------------------------------------------
+
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/releases
+!.yarn/plugins
+!.yarn/sdks
+!.yarn/versions
+
+# Generated builds and caches
+dist/
+dist-ssr/
+build/
+out/
+coverage/
+.cache/
+.parcel-cache/
+.vite/
+node_modules/.vite/
+*.tsbuildinfo
+.eslintcache
+
+# Local environment and credentials
+.env
+.env.local
+.env.*.local
+.env.development
+.env.production
+.env.test
+*.pem
+*.key
+!.env.example
+
+# Local deployment files
+.vercel/
+.netlify/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.swp
+*~
+
+# Editor and OS artifacts
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.shared.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+Thumbs.db
+desktop.ini

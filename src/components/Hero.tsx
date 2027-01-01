@@ -24,7 +24,7 @@ export default function Hero() {
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-ember" />
             </span>
             <span className="font-mono text-[11px] font-medium uppercase tracking-[0.32em] text-smoke">
-              Pharm.D&nbsp;•&nbsp;Interactive Learning
+              B.Pharm&nbsp;•&nbsp;Pharm.D&nbsp;•&nbsp;Interactive Learning
             </span>
           </p>
 
@@ -33,16 +33,19 @@ export default function Hero() {
             className="mt-7 animate-rise text-[40px] font-semibold leading-[1.04] tracking-[-0.035em] text-ink [text-wrap:balance] sm:text-6xl lg:text-[68px]"
             style={{ animationDelay: "120ms" }}
           >
-            Where Pharm.D becomes practice<span className="text-ember">.</span>
+            Where pharmacy becomes practice<span className="text-ember">.</span>
           </h1>
 
           <p
             className="mt-7 animate-rise text-lg leading-relaxed text-smoke"
             style={{ animationDelay: "200ms" }}
           >
-            An interactive learning environment for Pharm.D — where realistic
-            digital experimentation, calculation and clinical reasoning turn
-            theory into understanding.
+            An interactive learning environment for B.Pharm and Pharm.D students —
+            where realistic digital experimentation, calculation and clinical
+            reasoning turn theory into understanding.
+          </p>
+          <p className="mt-4 font-mono text-[11px] uppercase tracking-[0.24em] text-smoke/80">
+            Experience Science. Perform Virtually. Learn Practically.
           </p>
 
           <div

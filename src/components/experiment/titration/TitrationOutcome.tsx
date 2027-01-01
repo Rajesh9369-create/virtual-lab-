@@ -1,8 +1,15 @@
+import { useMemo } from "react";
 import type { Experiment } from "../../../engine/types";
 import type { SimulationState } from "../../../engine/simulation";
 import type { CalculationResult } from "../../../engine/calculations";
-import { formatResult } from "../../../engine/calculations";
 import type { TitrationView } from "../../../engine/titration";
+import {
+  EDUCATIONAL_TOLERANCE,
+  assessTitrationCalculation,
+  indicatorEndpointVolume,
+  type TitrationAssessmentCode,
+} from "../../../engine/titration";
+import type { TitrationModel } from "../../../engine/types";
 import SourceBadge from "../../curriculum/SourceBadge";
 
 /* -------------------------------------------------------------- OBSERVE */
@@ -179,19 +186,64 @@ export function TitrationInterpret({
 
 /* ---------------------------------------------------------------- RESULT */
 
+const CHECK_TEXT: Record<TitrationAssessmentCode, string> = {
+  incomplete:
+    "Complete the calculation to check it against your readings. If the working inputs are empty, press \"Insert recorded values\" on the Calculate step, or enter your values there, then check again.",
+  "invalid-input":
+    "Some working values are empty or not valid. Press \"Insert recorded values\" on the Calculate step, or enter your values there, then check again. Values must be positive numbers.",
+  correct:
+    "Correct: the arithmetic follows from your readings, and the readings agree with the simulation reference within the educational tolerance.",
+  "calculation-error":
+    "Arithmetic check: the result does not follow from your recorded readings. Recheck M(base) × V(base) ÷ V(acid).",
+  "measurement-error":
+    "Measurement check: the arithmetic is right, but your readings give a value outside the educational tolerance. Check the endpoint reading.",
+  "calculation-and-measurement-error":
+    "Both checks fail: the arithmetic does not follow from your readings, and the readings are outside the educational tolerance.",
+};
+
+function recordedNumber(state: SimulationState, id: string): number | null {
+  const record = state.observations.find((o) => o.id === id);
+  return typeof record?.value === "number" ? record.value : null;
+}
+
 export function TitrationResult({
   experiment,
+  model,
   state,
   result,
+  values,
   onStartViva,
 }: {
   experiment: Experiment;
+  model: TitrationModel;
   state: SimulationState;
   result: CalculationResult | null;
+  /** The student's calculation inputs, keyed by input id. */
+  values: Record<string, string>;
   onStartViva?: () => void;
 }) {
   const recorded = state.observations.filter((o) => o.value !== null);
   const computed = result?.computed ?? false;
+
+  /* Independent check: the student's readings, the entered inputs and the
+     simulation reference are compared separately. */
+  const assessment = useMemo(() => {
+    const rawBase = values["in-titrant-concentration"];
+    const titrantConcentration =
+      rawBase !== undefined && rawBase.trim() !== "" ? Number(rawBase) : NaN;
+    return assessTitrationCalculation({
+      studentAnswer: computed && result?.value != null ? result.value : null,
+      volumeUsed: recordedNumber(state, "obs-volume-used"),
+      aliquotVolume: recordedNumber(state, "obs-aliquot"),
+      titrantConcentration,
+      referenceConcentration: model.analyte.concentration,
+    });
+  }, [values, state, result, computed, model]);
+
+  const usedVolume = recordedNumber(state, "obs-volume-used");
+  const endpoint = indicatorEndpointVolume(model);
+  const endpointOffset =
+    usedVolume !== null && endpoint !== null ? usedVolume - endpoint : null;
 
   return (
     <div className="animate-swap">
@@ -220,7 +272,7 @@ export function TitrationResult({
             </span>
             <div>
               <p className="text-lg font-semibold tracking-[-0.015em]" style={{ color: "#EAF2FA" }}>
-                Experiment Complete
+                Result
               </p>
               <p className="font-mono text-[9.5px] uppercase tracking-[0.2em]" style={{ color: "rgba(214,232,246,0.5)" }}>
                 {experiment.title}
@@ -235,7 +287,7 @@ export function TitrationResult({
               className="mt-2 font-mono text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl"
              style={{ color: computed ? "#17B47C" : "rgba(214,232,246,0.3)" }}
             >
-              {computed && result ? formatResult(result) : "—"}
+              {computed && result ? "Hint: compare with your answer" : "—"}
             </p>
             {!computed && (
               <p className="mt-3 text-xs leading-relaxed text-smoke">
@@ -274,6 +326,32 @@ export function TitrationResult({
               <p className="font-mono text-[9px] uppercase tracking-[0.22em] text-smoke">
                 Interpretation
               </p>
+              <div className="mt-4 space-y-2 text-xs leading-relaxed text-smoke" data-titration-check>
+                <p>{CHECK_TEXT[assessment.code]}</p>
+                {assessment.code === "correct" ? (
+                  <p className="font-mono text-[11px]">
+                    Reference concentration: {model.analyte.concentration.toPrecision(4)} mol/L
+                  </p>
+                ) : (
+                  assessment.expectedFromReadings !== null && (
+                    <p className="font-mono text-[11px]">
+                      Hint: recalculate c = M(base) × V(base) ÷ V(acid) from your own readings.
+                    </p>
+                  )
+                )}
+                {endpointOffset !== null && (
+                  <p>
+                    {Math.abs(endpointOffset) < 1e-9
+                      ? "Your final reading matches the indicator endpoint."
+                      : endpointOffset > 0
+                        ? `Overshoot: ${endpointOffset.toFixed(2)} mL past the indicator endpoint.`
+                        : `${(-endpointOffset).toFixed(2)} mL short of the indicator endpoint.`}
+                  </p>
+                )}
+                <p className="text-[10.5px] text-smoke/80">
+                  Tolerance ±{(EDUCATIONAL_TOLERANCE * 100).toFixed(0)} % is an educational choice, not a pharmacopoeial limit.
+                </p>
+              </div>
               <p className="mt-3 text-xs leading-relaxed text-smoke">
                 {computed
                   ? "At the equivalence point the moles of base delivered equalled the moles of acid in the aliquot, so the calculated concentration follows directly from the volumes used."

@@ -6,7 +6,7 @@ const ITEMS: NavItem[] = [
   { id: "overview", label: "Overview", hint: "Subject & learning path" },
   { id: "topics", label: "Topics", hint: "Outline being mapped" },
   { id: "practicals", label: "Practicals", hint: "Verification required" },
-  { id: "modules", label: "Learning modules", hint: "Nine module types" },
+  { id: "modules", label: "Module types", hint: "Nine types, in development" },
   { id: "resources", label: "Resources", hint: "Pending sources" },
 ];
 

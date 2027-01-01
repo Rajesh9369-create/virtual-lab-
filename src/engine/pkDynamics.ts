@@ -5,13 +5,16 @@
  *
  *   IV bolus:        C(t) = (Dose / V) · e^(−ke·t)
  *   Oral (F = 1):    C(t) = (Dose·ka) / (V·(ka − ke)) · (e^(−ke·t) − e^(−ka·t))
- *   t½  = 0.693 / ke
- *   AUC = Dose / (V·ke)
- *   Tmax (oral) = ln(ka / ke) / (ka − ke)
+ *   t½  = ln 2 / ke
+ *   AUC = Dose / (V·ke)                     (0 to infinity, IV and oral)
+ *   Tmax (oral) = ln(ka / ke) / (ka − ke)   (limit 1/ke when ka = ke)
  *
- * Bioavailability is fixed at 1 in this simulation — a stated modelling
- * assumption, not a claim about any real medicine. All parameter ranges are
- * educational simulation ranges.
+ * Assumptions, stated for the learner: a single dose; first-order absorption
+ * from a gut compartment into the central compartment (oral); first-order
+ * elimination from the central compartment; bioavailability F = 1, i.e. all
+ * the dose reaches the circulation. Real drugs may differ, and multiple doses,
+ * nonlinear kinetics and other compartments are not modelled. All parameter
+ * ranges are educational simulation ranges, not clinical guidance.
  */
 import type { NumericRange } from "./types";
 
@@ -34,22 +37,34 @@ export const PKD_KEYS = {
   ke: "pkd-ke",
 } as const;
 
-/** Concentration at a given time for the selected route. */
+/** ln 2 / k: the time for a concentration (or amount) to halve. */
+export function halfLifeFrom(rate: number): number {
+  return rate > 0 ? Math.LN2 / rate : Infinity;
+}
+
+/**
+ * φ(x) = (e^x − 1) / x, with φ(0) = 1. Evaluated with expm1 so that the
+ * oral profile stays accurate when ka and ke are equal or nearly equal.
+ */
+function phi(x: number): number {
+  if (Math.abs(x) < 1e-6) return 1 + x / 2 + (x * x) / 6;
+  return Math.expm1(x) / x;
+}
+
+/**
+ * Concentration at a given time for the selected route.
+ *
+ * Oral: (e^(−ke·t) − e^(−ka·t)) / (ka − ke) = t · e^(−ka·t) · φ((ka − ke)·t),
+ * which is exact for every ka and ke, including ka = ke (limit t·e^(−ka·t)).
+ */
 export function concentrationAt(p: PKDynamicsParams, t: number): number {
   if (t < 0) return 0;
   if (p.route === "IV_BOLUS") {
     return (p.dose / p.volume) * Math.exp(-p.ke * t);
   }
   const { dose, volume, ka, ke } = p;
-  if (ka <= 0 || ke <= 0) return 0;
-  if (Math.abs(ka - ke) < 1e-9) {
-    /* Degenerate case — avoid dividing by zero. */
-    return (dose / volume) * ka * t * Math.exp(-ka * t);
-  }
-  return (
-    ((dose * ka) / (volume * (ka - ke))) *
-    (Math.exp(-ke * t) - Math.exp(-ka * t))
-  );
+  if (ka <= 0 || ke <= 0 || volume <= 0) return 0;
+  return (dose / volume) * ka * t * Math.exp(-ka * t) * phi((ka - ke) * t);
 }
 
 export interface PKTimePoint {
@@ -93,18 +108,17 @@ export function derivePKDynamics(
 ): PKDerived {
   const { dose, volume, ka, ke, route } = p;
 
-  let tmax: number;
-  if (route === "IV_BOLUS") {
-    tmax = 0;
-  } else if (ka > 0 && ke > 0 && Math.abs(ka - ke) > 1e-9) {
-    tmax = Math.log(ka / ke) / (ka - ke);
-  } else {
-    tmax = 0;
+  /* Tmax: ln(ka/ke)/(ka−ke) = log1p(d/ke)/d with d = ka − ke. When ka and ke are
+     (nearly) equal the limit is 1/ke. Oral only; IV peaks at dosing (t = 0). */
+  let tmax = 0;
+  if (route === "ORAL" && ka > 0 && ke > 0) {
+    const d = ka - ke;
+    tmax = Math.abs(d) < 1e-9 * ke ? 1 / ke : Math.log1p(d / ke) / d;
   }
   tmax = Math.max(0, tmax);
 
   const cmax = concentrationAt(p, tmax);
-  const halfLife = ke > 0 ? 0.693 / ke : Infinity;
+  const halfLife = halfLifeFrom(ke);
   const auc = volume > 0 && ke > 0 ? dose / (volume * ke) : Infinity;
 
   const current = concentrationAt(p, t);

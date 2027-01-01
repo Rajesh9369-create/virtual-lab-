@@ -1,9 +1,20 @@
 import ExperimentShell from "../components/experiment/ExperimentShell";
-import { findExperiment } from "../data/experiments";
+import { findDevelopmentExperiment, findExperiment } from "../data/experiments";
+import { ProgressScopeContext, type ProgressScope } from "../progress/scope";
 
 /** /lab/experiment/[experimentId] — rendered entirely by the reusable engine. */
-export default function Experiment({ slug }: { slug: string }) {
-  const experiment = findExperiment(slug);
+export default function Experiment({
+  slug,
+  scope,
+}: {
+  slug: string;
+  /** Launch context. Missing or unknown launch context is general practice. */
+  scope: ProgressScope;
+}) {
+  /* Internal demonstrations are reachable only in development builds. */
+  const experiment =
+    findExperiment(slug) ??
+    (import.meta.env.DEV ? findDevelopmentExperiment(slug) : undefined);
 
   if (!experiment) {
     return (
@@ -32,5 +43,9 @@ export default function Experiment({ slug }: { slug: string }) {
   }
 
   /* Keyed by id so switching experiments rebuilds fresh simulation state. */
-  return <ExperimentShell key={experiment.id} experiment={experiment} />;
+  return (
+    <ProgressScopeContext.Provider value={scope}>
+      <ExperimentShell key={experiment.id} experiment={experiment} scope={scope} />
+    </ProgressScopeContext.Provider>
+  );
 }

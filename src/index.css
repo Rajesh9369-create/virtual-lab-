@@ -201,6 +201,16 @@
     border-radius: 2px;
   }
 
+  /* Whole-card discipline links: no underline, inherited colour. The focus ring sits inside the card, which clips overflow. */
+  .domain-card-link {
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .domain-card-link:focus-visible {
+    outline-offset: -4px;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;

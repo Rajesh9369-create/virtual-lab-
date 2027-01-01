@@ -8,7 +8,7 @@ import type {
   ActivityOption,
 } from "../../engine/activityFlow";
 import {
-  activityConceptResults,
+  activityProcedureStatus,
   activityReducer,
   activityScore,
   createActivityState,
@@ -23,7 +23,9 @@ type Props = {
   theme: ExperimentTheme;
   onRestart: () => void;
   onContinue: () => void;
-  onComplete: (concepts: Record<string, boolean>) => void;
+  /** Called once when the learner finishes. `procedureComplete` is true only
+   *  when every required decision stage was answered. */
+  onComplete: (outcome: { procedureComplete: boolean; required: number; answered: number }) => void;
 };
 
 const TONE_COLOUR: Record<string, string> = {
@@ -303,7 +305,12 @@ export default function ActivityRunner({
 
   const finish = () => {
     if (!notified) {
-      onComplete(activityConceptResults(activity, flow.answers));
+      const status = activityProcedureStatus(activity, flow.answers);
+      onComplete({
+        procedureComplete: status.complete,
+        required: status.required,
+        answered: status.answered,
+      });
       setNotified(true);
     }
     onContinue();

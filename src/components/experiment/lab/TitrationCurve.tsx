@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { TitrationModel } from "../../../engine/types";
 import type { ExperimentTheme } from "../../../engine/theme";
 import type { TitrationView, TitrationPoint } from "../../../engine/titration";
-import { titrationCurve } from "../../../engine/titration";
+import { pHAtVolume, titrationCurve } from "../../../engine/titration";
 
 type Props = {
   theme: ExperimentTheme;
@@ -41,18 +41,15 @@ export default function TitrationCurve({ theme, model, view, maxVolume }: Props)
   const travelled = curve.filter((p) => p.volume <= view.delivered);
   const current = {
     volume: view.delivered,
-    pH: view.pH ?? pHOf(model, view.delivered),
+    pH: view.pH ?? pHAtVolume(model, view.delivered),
   };
 
   const eq = view.endpointVolume;
-  const nearEndpoint = Math.abs(view.delivered - eq) <= 1.2;
   const dotColour = view.atEndpoint
     ? theme.status.endpoint
     : view.phase === "overshot"
       ? theme.status.bad
-      : nearEndpoint
-        ? theme.status.warn
-        : theme.accent;
+      : theme.accent;
 
   return (
     <div>
@@ -216,12 +213,3 @@ export default function TitrationCurve({ theme, model, view, maxVolume }: Props)
   );
 }
 
-function pHOf(model: TitrationModel, volume: number): number {
-  const molesA = (model.aliquotVolume * model.analyte.concentration) / 1000;
-  const molesB = (volume * model.titrant.concentration) / 1000;
-  const total = (model.aliquotVolume + volume) / 1000;
-  if (total <= 0) return 7;
-  if (molesB < molesA) return -Math.log10((molesA - molesB) / total);
-  if (molesB > molesA) return 14 + Math.log10((molesB - molesA) / total);
-  return 7;
-}

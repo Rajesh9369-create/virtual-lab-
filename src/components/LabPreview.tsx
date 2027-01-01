@@ -1,5 +1,7 @@
 import SectionHeader from "./SectionHeader";
 import RouteLink from "./RouteLink";
+import { PUBLIC_LIBRARY } from "../data/experiments";
+import { PRESENTATION } from "../data/presentation";
 import Reveal from "./Reveal";
 import { GRID_STYLE } from "./HeroVisual";
 
@@ -13,6 +15,15 @@ const CAPABILITIES = [
   { verb: "Demonstrate", line: "Show and defend your understanding." },
 ];
 
+/* Counts come from the registry, never from fixed copy. */
+const LIVE = PUBLIC_LIBRARY.filter((e) => e.status === "AVAILABLE");
+const LIVE_PRACTICALS = LIVE.filter(
+  (e) => e.experiment && PRESENTATION[e.experiment.id]?.kind === "interactive-practical"
+).length;
+const LIVE_OTHER = LIVE.length - LIVE_PRACTICALS;
+const LIVE_COUNT = LIVE.length;
+const LIVE_TEXT = `${LIVE_PRACTICALS} working bench practical${LIVE_PRACTICALS === 1 ? "" : "s"} and ${LIVE_OTHER} educational simulation${LIVE_OTHER === 1 ? "" : "s"} or clinical learning ${LIVE_OTHER === 1 ? "activity" : "activities"} ${LIVE_OTHER === 1 ? "is" : "are"} available now`;
+
 export default function LabPreview() {
   return (
     <section
@@ -24,8 +35,8 @@ export default function LabPreview() {
           id="lab-preview-heading"
           index="05"
           eyebrow="Virtual Lab Preview"
-          title="Inside the future lab."
-          copy="Interactive laboratory experiences are being developed across the Pharm.D curriculum. This is the shape of what students will be able to do."
+          title="Inside the virtual lab."
+          copy="Working bench practicals and educational simulations are available today. More practicals are added as their sources are verified."
         />
 
         <div className="mt-16 grid items-stretch gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
@@ -107,23 +118,19 @@ export default function LabPreview() {
                       <span className="text-ember">.</span>
                     </h3>
                     <p className="mt-4 text-sm leading-relaxed text-smoke">
-                      Interactive laboratory experiences are being developed
-                      across the Pharm.D curriculum — none are live yet. The
-                      first practicals arrive in later phases.
+                      {LIVE_TEXT}. Further practicals are added once their
+                      sources are verified.
                     </p>
                   </div>
                 </div>
 
                 <div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-clay/70">
-                    <div className="h-full w-[14%] rounded-full bg-gradient-to-r from-ember-deep to-ember" />
-                  </div>
-                  <div className="mt-3 flex items-center justify-between">
+                  <div className="flex items-center justify-between">
                     <span className="font-mono text-[9px] tracking-[0.22em] text-smoke">
-                      IN PREPARATION
+                      AVAILABLE NOW
                     </span>
                     <span className="font-mono text-[9px] tracking-[0.22em] text-smoke/70">
-                      NOT YET LIVE
+                      {String(LIVE_COUNT).padStart(2, "0")} ENTRIES
                     </span>
                   </div>
                   <div className="mt-8">

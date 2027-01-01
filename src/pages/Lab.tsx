@@ -1,13 +1,16 @@
 import { useMemo, useState } from "react";
 import PageHeader from "../components/PageHeader";
+import ProgrammeSwitch from "../components/programme/ProgrammeSwitch";
 import Reveal from "../components/Reveal";
 import {
-  LIBRARY,
-  LIBRARY_DOMAINS,
+  PUBLIC_LIBRARY,
+  PUBLIC_LIBRARY_DOMAINS,
   experimentPath,
   type LibraryEntry,
 } from "../data/experiments";
 import { EXPERIMENT_TYPE_LABEL } from "../engine/types";
+import { presentationOf } from "../data/presentation";
+import { withScope } from "../progress/scope";
 
 const STATUS_STYLE: Record<string, { label: string; colour: string }> = {
   AVAILABLE: { label: "Available", colour: "#17B47C" },
@@ -40,7 +43,10 @@ function StatusChip({ status }: { status: string }) {
 
 function ExperimentCard({ entry, index }: { entry: LibraryEntry; index: number }) {
   const isAvailable = entry.status === "AVAILABLE" && entry.experiment;
-  const href = isAvailable ? `#${experimentPath(entry.experiment!)}` : undefined;
+  const labels = entry.experiment
+    ? presentationOf(entry.experiment.id, entry.status, entry.experiment.source.status)
+    : null;
+  const href = isAvailable ? `#${withScope(experimentPath(entry.experiment!), "general-lab")}` : undefined;
 
   const Wrapper = isAvailable ? "a" : "div";
 
@@ -76,9 +82,9 @@ function ExperimentCard({ entry, index }: { entry: LibraryEntry; index: number }
               <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-ember-deep">
                 {entry.domain}
               </span>
-              {(entry.experiment?.category ?? "EXPERIMENT") === "SIMULATION" && (
+              {labels && (
                 <span className="rounded-full border border-ember/40 bg-ember/10 px-2 py-0.5 font-mono text-[7.5px] font-semibold uppercase tracking-[0.14em] text-ember-deep">
-                  Simulation
+                  {labels.kind}
                 </span>
               )}
             </span>
@@ -106,6 +112,12 @@ function ExperimentCard({ entry, index }: { entry: LibraryEntry; index: number }
               {entry.interactionLabel}
             </span>
           </span>
+
+          {labels && (
+            <span className="mt-3 block text-[11px] leading-snug text-smoke/80">
+              {labels.verification}
+            </span>
+          )}
 
           {entry.note && (
             <span className="mt-3 block text-[11px] leading-snug text-smoke/80">
@@ -143,19 +155,26 @@ const CATEGORY_LABEL: Record<string, string> = {
   SIMULATION: "Simulations",
 };
 
+/** Reads `?domain=` from a `#/lab` route; anything not a public subject falls back to All. */
+function domainFromHash(hash: string): string {
+  const query = hash.split("?")[1] ?? "";
+  const requested = new URLSearchParams(query).get("domain");
+  return requested && PUBLIC_LIBRARY_DOMAINS.includes(requested) ? requested : "All";
+}
+
 export default function Lab() {
   const [category, setCategory] = useState<string>("All");
-  const [domain, setDomain] = useState<string>("All");
+  const [domain, setDomain] = useState<string>(() => domainFromHash(window.location.hash));
   const [type, setType] = useState<string>("All");
 
   const types = useMemo(
-    () => ["All", ...new Set(LIBRARY.map((e) => EXPERIMENT_TYPE_LABEL[e.type]))],
+    () => ["All", ...new Set(PUBLIC_LIBRARY.map((e) => EXPERIMENT_TYPE_LABEL[e.type]))],
     []
   );
 
   const filtered = useMemo(
     () =>
-      LIBRARY.filter(
+      PUBLIC_LIBRARY.filter(
         (e) =>
           (category === "All" ||
             (e.experiment?.category ?? "EXPERIMENT") === category) &&
@@ -165,15 +184,20 @@ export default function Lab() {
     [category, domain, type]
   );
 
-  const availableCount = LIBRARY.filter((e) => e.status === "AVAILABLE").length;
+  const availableCount = PUBLIC_LIBRARY.filter((e) => e.status === "AVAILABLE").length;
+  const plannedCount = PUBLIC_LIBRARY.filter((e) => e.status === "PLANNED").length;
 
   return (
     <>
       <PageHeader
         eyebrow="Experiment Library"
         title="The Virtual Lab"
-        copy="A place where Pharm.D practical learning becomes interactive."
+        copy="Interactive practicals and educational simulations for B.Pharm and Pharm.D learning."
       />
+
+      <div className="container pb-2">
+        <ProgrammeSwitch current={null} />
+      </div>
 
       {/* Library */}
       <section
@@ -186,8 +210,8 @@ export default function Lab() {
               Experiments
             </h2>
             <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-smoke/70">
-              {String(availableCount).padStart(2, "0")} interactive ·{" "}
-              {String(LIBRARY.length).padStart(2, "0")} total
+              {String(availableCount).padStart(2, "0")} available now ·{" "}
+              {String(plannedCount).padStart(2, "0")} planned
             </p>
           </div>
 
@@ -206,7 +230,7 @@ export default function Lab() {
                       type="button"
                       onClick={() => setCategory(c)}
                       aria-pressed={active}
-                      className={`cursor-pointer rounded-full border px-4 py-2 text-[12.5px] font-medium transition-colors duration-300 ${
+                      className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-full border px-4 py-2 text-[12.5px] font-medium transition-colors duration-300 ${
                         active
                           ? "border-ink bg-ink text-bone"
                           : "border-clay bg-white/60 text-smoke hover:border-ink/30 hover:text-ink"
@@ -224,7 +248,7 @@ export default function Lab() {
                 Subject
               </p>
               <div className="mt-2.5 flex flex-wrap gap-2">
-                {["All", ...LIBRARY_DOMAINS].map((d) => {
+                {["All", ...PUBLIC_LIBRARY_DOMAINS].map((d) => {
                   const active = domain === d;
                   return (
                     <button
@@ -232,7 +256,7 @@ export default function Lab() {
                       type="button"
                       onClick={() => setDomain(d)}
                       aria-pressed={active}
-                      className={`cursor-pointer rounded-full border px-3.5 py-2 text-[12px] transition-colors duration-300 ${
+                      className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-full border px-3.5 py-2 text-[12px] transition-colors duration-300 ${
                         active
                           ? "border-ink bg-ink text-bone"
                           : "border-clay bg-white/60 text-smoke hover:border-ink/30 hover:text-ink"
@@ -258,7 +282,7 @@ export default function Lab() {
                       type="button"
                       onClick={() => setType(t)}
                       aria-pressed={active}
-                      className={`cursor-pointer rounded-full border px-3.5 py-2 text-[12px] transition-colors duration-300 ${
+                      className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-full border px-3.5 py-2 text-[12px] transition-colors duration-300 ${
                         active
                           ? "border-ember bg-ember text-white"
                           : "border-clay bg-white/60 text-smoke hover:border-ember/50 hover:text-ink"
@@ -290,10 +314,11 @@ export default function Lab() {
               Note
             </span>
             <span>
-              Interactive laboratory experiences are being developed across the
-              Pharm.D curriculum. Entries marked <em>Planned</em> are declared
-              for discovery only — no interactive content is claimed until it is
-              genuinely implemented and its content verified.
+              <em>Interactive practicals</em> are bench experiments.{" "}
+              <em>Educational simulations</em> and <em>clinical learning
+              activities</em> are teaching models; they are not the prescribed
+              practicals of any programme. Entries marked <em>Planned</em> are
+              declared for discovery only and are not counted as available.
             </span>
           </p>
         </div>

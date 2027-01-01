@@ -9,6 +9,7 @@ import YearPanel from "../components/curriculum/YearPanel";
 import SectionHeader from "../components/SectionHeader";
 import EvidencePanel from "../components/evidence/EvidencePanel";
 import { curriculumReferences } from "../data/references";
+import ProgrammeSwitch from "../components/programme/ProgrammeSwitch";
 
 export default function Curriculum() {
   const [activeYear, setActiveYear] = useState(1);
@@ -60,8 +61,9 @@ export default function Curriculum() {
             Six Years. One Pharm.D Journey
             <span className="text-ember">.</span>
           </h1>
+          <ProgrammeSwitch current="pharmd" />
           <p className="mt-7 max-w-xl text-lg leading-relaxed text-smoke">
-            The complete Pharm.D programme — organised into an interactive
+            The Pharm.D programme — organised into an interactive
             digital environment where six years of subjects, practicals and
             clinical learning are mapped source by source, with verification
             status shown throughout.

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   BenchItem,
   Experiment,
@@ -7,7 +7,7 @@ import type {
 } from "../../../engine/types";
 import type { SimulationState } from "../../../engine/simulation";
 import type { TitrationView } from "../../../engine/titration";
-import { TITRATION_KEYS } from "../../../engine/titration";
+import { TITRATION_KEYS, PHASE_LABEL, quantiseVolume } from "../../../engine/titration";
 import type { ExperimentTheme } from "../../../engine/theme";
 import { deriveProcedure } from "../../../engine/procedure";
 import { anim, useFitScale } from "./anim";
@@ -115,7 +115,17 @@ export default function TitrationLab({
   const actionFor = (item: BenchItem) =>
     item.id === target ? procedure.requiredAction : "Not needed for this step";
 
+  /* A preparation animation is running: ignore new selections until it ends,
+     so one visible transfer can never be duplicated by a second tap. */
+  const prepBusyRef = useRef(false);
+  const [prepBusy, setPrepBusy] = useState(false);
+  const onPrepBusy = useCallback((busy: boolean) => {
+    prepBusyRef.current = busy;
+    setPrepBusy(busy);
+  }, []);
+
   const handleSelect = (item: BenchItem) => {
+    if (prepBusyRef.current) return;
     const interaction = procedure.allowedInteractions.find(
       (i) => i.targetId === item.id && !state.completedActions.includes(i.id)
     );
@@ -147,9 +157,120 @@ export default function TitrationLab({
     }, 3200);
   };
 
-  const titrateInteraction = procedure.allowedInteractions.find(
-    (i) => i.id === "tit-titrate"
-  );
+  /* The stopcock stays available after the endpoint step is completed, so an
+     overshot titration can always be repeated. Falls back to the definition. */
+  const titrateInteraction =
+    procedure.allowedInteractions.find((i) => i.id === "tit-titrate") ??
+    experiment.steps.flatMap((st) => st.interactions).find((i) => i.id === "tit-titrate");
+
+  /* ---- Stopcock: hold to deliver. ----
+     Every increment goes through the same titration action as the existing
+     slider and "+0.01 mL" control. Refs hold the latest dispatched value so rapid
+     taps and timer callbacks never reuse a stale prop; releasing, cancelling,
+     losing focus, a reset or an unmount stops delivery at once. */
+  const stopcockReady = buretteFilled && aliquotAdded && indicatorAdded;
+  const [holding, setHolding] = useState(false);
+  const [dropSignal, setDropSignal] = useState(0);
+  const holdingRef = useRef(false);
+  const latestRef = useRef(delivered);
+  const holdStart = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdLoop = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /* The engine's own indicator endpoint volume, read at delivery time. Delivery
+     slows as the reading approaches it so the transition can be observed. */
+  const endpointRef = useRef<number | null>(null);
+  endpointRef.current = view.indicatorEndpointVolume ?? null;
+  /* Optional guidance only. Off by default, so independent assessment never
+     receives an automatic slow-down that signals the endpoint. */
+  const [slowNear, setSlowNear] = useState(false);
+  const slowNearRef = useRef(false);
+  slowNearRef.current = slowNear;
+  /* Time of the last engine change while holding. A slow render can delay a
+     commit by hundreds of ms, so the stall guard is time-based, not tick-based. */
+  const stallSince = useRef(0);
+  const deliveredRef = useRef(delivered);
+  deliveredRef.current = delivered;
+  const dropCount = useRef(0);
+  const deliverRef = useRef<() => void>(() => {});
+  const tickRef = useRef<() => void>(() => {});
+
+  const stopHold = () => {
+    holdingRef.current = false;
+    setHolding(false);
+    if (holdStart.current) clearTimeout(holdStart.current);
+    if (holdLoop.current) clearTimeout(holdLoop.current);
+    holdStart.current = null;
+    holdLoop.current = null;
+  };
+
+  const titrateStep = titrateInteraction;
+  deliverRef.current = () => {
+    if (!titrateStep || !titrateStep.range) return;
+    const max = titrateStep.range.max;
+    if (latestRef.current >= max - 1e-9) {
+      stopHold();
+      return;
+    }
+    const next = quantiseVolume(Math.min(max, latestRef.current + model.dropVolume));
+    latestRef.current = next;
+    /* One physical-drop cue per five 0.01 mL simulated increments (about 0.05 mL). */
+    dropCount.current += 1;
+    if (dropCount.current % 5 === 0) setDropSignal((n) => n + 1);
+    onInteract(titrateStep, next);
+  };
+  tickRef.current = () => {
+    if (!holdingRef.current) return;
+    /* If the engine stops accepting delivery (for example after the final
+       reading is recorded), stop instead of advancing the display. */
+    if (Date.now() - stallSince.current > 2500) {
+      stopHold();
+      return;
+    }
+    /* Wait for the engine to catch up if the display lags by more than 0.2 mL,
+       so the hold never runs ahead of what is actually delivered. */
+    if (latestRef.current - deliveredRef.current > 0.2 + 1e-9) return;
+    deliverRef.current();
+  };
+
+  const startHold = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (holdingRef.current) return;
+    holdingRef.current = true;
+    setHolding(true);
+    stallSince.current = Date.now();
+    latestRef.current = Math.max(latestRef.current, delivered);
+    deliverRef.current();
+    const schedule = () => {
+      const ep = endpointRef.current;
+      const near =
+        slowNearRef.current && ep !== null && latestRef.current >= ep - 0.5 && latestRef.current <= ep + 0.3;
+      holdLoop.current = setTimeout(() => {
+        tickRef.current();
+        if (holdingRef.current) schedule();
+      }, near ? 170 : 45);
+    };
+    holdStart.current = setTimeout(schedule, 280);
+  };
+
+  /* Keep the ref in step with the simulation when nothing is being held. A
+     reset while holding stops the hold immediately. */
+  const lastDelivered = useRef(delivered);
+  useEffect(() => {
+    if (holdingRef.current && delivered < lastDelivered.current - 1e-9) stopHold();
+    if (!holdingRef.current) latestRef.current = delivered;
+    if (delivered !== lastDelivered.current) stallSince.current = Date.now();
+    lastDelivered.current = delivered;
+  }, [delivered]);
+
+  useEffect(() => {
+    const release = () => stopHold();
+    window.addEventListener("blur", release);
+    document.addEventListener("visibilitychange", release);
+    return () => {
+      window.removeEventListener("blur", release);
+      document.removeEventListener("visibilitychange", release);
+      stopHold();
+    };
+  }, []);
 
   /* The one explicit control for the current step, so there is never any
      doubt about how to act. Clicking the apparatus still works too. */
@@ -161,25 +282,39 @@ export default function TitrationLab({
     primaryInteraction?.id === "tit-record-final";
   const recordValue = view.buretteReading.toFixed(2);
   const isTitrateStep = primaryInteraction?.id === "tit-titrate";
+  /* Only the FINAL reading depends on a finished titration. */
+  const isFinalRecord = primaryInteraction?.id === "tit-record-final";
   const targetName =
     items.find((i) => i.id === target)?.name ?? "the apparatus";
 
   const stepIndex = procedure.currentStepIndex;
   const totalSteps = experiment.steps.length;
 
-  /* What the chemistry is doing right now, in one clear sentence. */
+  /* What the chemistry is doing right now, in one clear sentence. Every
+     statement is derived from the calculated state, not from a volume window. */
   const chemistryNote = useMemo(() => {
     if (!aliquotAdded) return "Add the measured acid to the flask to begin.";
-    if (!indicatorAdded) return "The indicator will signal the equivalence point.";
+    if (!indicatorAdded) return "The indicator will signal the endpoint.";
+    if (isFinalRecord && !view.finished)
+      return "Titrate to the first permanent pink before recording the final reading.";
     if (delivered === 0) return "Acid is in excess — the solution is strongly acidic.";
+    const pHText = view.pH === null ? "" : ` (pH ${view.pH.toFixed(2)})`;
+    if (view.phase === "overshot") {
+      const past =
+        view.indicatorEndpointVolume === null
+          ? ""
+          : ` — ${(view.delivered - view.indicatorEndpointVolume).toFixed(2)} mL past the endpoint`;
+      const blocked = isFinalRecord
+        ? " The final reading cannot be recorded from an overshot titration — use Repeat and stop at the first permanent pink."
+        : "";
+      return `Endpoint passed${past}. The pink is above its transition range${pHText}.${blocked}`;
+    }
+    if (view.phase === "endpoint")
+      return `Indicator in its transition range${pHText}. Equivalence (theory) is at ${view.endpointVolume.toFixed(2)} mL.`;
     if (view.excess === "analyte")
-      return `Acid still in excess — ${(
-        (view.molesAnalyte - view.molesTitrant) * 1e3
-      ).toFixed(3)} mmol unneutralised.`;
-    if (view.excess === "none")
-      return "Equivalence: moles of base delivered equal the moles of acid.";
-    return `Base is now in excess — the solution has turned alkaline.`;
-  }, [aliquotAdded, indicatorAdded, delivered, view]);
+      return `Acid still in excess — ${((view.molesAnalyte - view.molesTitrant) * 1e3).toFixed(3)} mmol unneutralised${pHText}.`;
+    return `Still colourless below the transition range${pHText}.`;
+  }, [aliquotAdded, indicatorAdded, delivered, view, isFinalRecord]);
 
   const stageColour = view.atEndpoint
     ? theme.status.endpoint
@@ -190,7 +325,7 @@ export default function TitrationLab({
         : theme.panel.muted;
 
   return (
-    <div className="flex h-[calc(100dvh-76px)] min-h-[520px] w-full flex-col overflow-hidden">
+    <div className="flex min-h-[calc(100dvh-76px)] w-full flex-col lg:h-[calc(100dvh-76px)] lg:min-h-[520px] lg:overflow-hidden">
       {/* ================= TOP BAR ================= */}
       <div
         className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 sm:px-5"
@@ -274,11 +409,11 @@ export default function TitrationLab({
       </div>
 
       {/* ================= WORKSPACE ================= */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid min-w-0 flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* ---------- the laboratory ---------- */}
         <LabEnvironment
           theme={theme}
-          className="relative min-h-[280px] overflow-hidden"
+          className="relative h-[min(52dvh,460px)] min-h-[300px] min-w-0 overflow-hidden lg:h-auto lg:min-h-[280px]"
           label="Laboratory bench with the burette, stand, conical flask and reagents"
         >
           <div ref={fitRef} className="absolute inset-0">
@@ -289,17 +424,39 @@ export default function TitrationLab({
               scale={scale}
               buretteFilled={buretteFilled}
               flow={flow}
+              holding={holding}
+              dropSignal={dropSignal}
+              /* The stopcock is live only once the burette is filled and the flask is
+                 prepared, so delivery never starts with nothing in place. */
+              prepFlags={{
+                buretteFilled,
+                aliquotAdded,
+                indicatorAdded,
+              }}
+              onPrepBusy={onPrepBusy}
+              onStopcockDown={stopcockReady && !prepBusy ? (e) => {
+                if (!titrateStep) return;
+                indicateFlow();
+                startHold(e);
+              } : undefined}
+              onStopcockUp={stopHold}
+              onStopcockClick={stopcockReady && !prepBusy ? (e) => {
+                /* Keyboard activation (no pointer): exactly one increment. */
+                if (e.detail !== 0 || !titrateStep) return;
+                deliverRef.current();
+              } : undefined}
               targetId={target}
               items={items}
               onSelectObject={handleSelect}
               actionFor={actionFor}
+              compactFlask={portrait}
             />
 
             {/* bench objects, receding when they are not the target */}
             <div
               className={
                 portrait
-                  ? "absolute inset-x-0 bottom-[2%] flex items-end justify-center gap-2 px-2"
+                  ? "absolute inset-x-0 bottom-[15%] flex items-end justify-center gap-2 px-2"
                   : "absolute inset-x-0 bottom-[15%] flex items-end justify-end gap-4 px-[6%] sm:gap-6"
               }
             >
@@ -319,6 +476,21 @@ export default function TitrationLab({
               ))}
             </div>
           </div>
+
+          {/* flask state, compact form on portrait phones (the full card is clipped there) */}
+          {portrait && (
+            <div
+              className="pointer-events-none absolute left-2 top-2 z-10 rounded-xl border px-2.5 py-1.5 backdrop-blur-md"
+              style={{ background: theme.panel.background, borderColor: theme.panel.border }}
+            >
+              <p className="font-mono text-[8px] uppercase tracking-[0.2em]" style={{ color: theme.panel.dim }}>
+                Flask
+              </p>
+              <p className="text-[12px] font-semibold leading-tight tabular-nums" style={{ color: theme.panel.text }}>
+                {PHASE_LABEL[view.phase]} · {view.flaskVolume > 0 ? `${view.flaskVolume.toFixed(2)} mL` : "empty"}
+              </p>
+            </div>
+          )}
 
           {/* the chemical equation, always in view */}
           <div
@@ -343,7 +515,7 @@ export default function TitrationLab({
 
         {/* ---------- live data panel ---------- */}
         <aside
-          className="scroll-thin flex min-h-0 flex-col gap-3 overflow-y-auto border-l p-3 sm:p-4"
+          className="scroll-thin flex min-w-0 flex-col gap-3 border-t p-3 sm:p-4 lg:min-h-0 lg:overflow-y-auto lg:border-l lg:border-t-0"
           style={{
             background: theme.panel.background,
             borderColor: theme.panel.border,
@@ -408,8 +580,12 @@ export default function TitrationLab({
             {primaryInteraction && !isTitrateStep && (
               <button
                 type="button"
-                onClick={() => onInteract(primaryInteraction)}
-                className="mt-3 w-full cursor-pointer rounded-xl px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 active:scale-[0.99]"
+                onClick={() => {
+                  if (prepBusyRef.current) return;
+                  onInteract(primaryInteraction);
+                }}
+                disabled={prepBusy || (isFinalRecord && (!view.finished || view.phase === "overshot"))}
+                className="mt-3 min-h-[44px] w-full cursor-pointer rounded-xl px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
                 style={{
                   background: theme.accent,
                   color: "#fff",
@@ -417,6 +593,20 @@ export default function TitrationLab({
                 }}
               >
                 {isRecordStep ? `Record ${recordValue} mL` : primaryInteraction.label} →
+              </button>
+            )}
+            {view.phase === "overshot" && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (prepBusyRef.current) return;
+                  onRepeat();
+                }}
+                disabled={prepBusy}
+                className="mt-2 min-h-[44px] w-full cursor-pointer rounded-xl border px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 disabled:cursor-not-allowed disabled:opacity-40"
+                style={{ borderColor: theme.accent, color: theme.accent }}
+              >
+                Repeat titration
               </button>
             )}
             {primaryInteraction?.hint && !isTitrateStep && (
@@ -436,8 +626,8 @@ export default function TitrationLab({
                   color: theme.panel.muted,
                 }}
               >
-                Use the <span style={{ color: theme.accent }}>stopcock control</span> below
-                to run the base into the flask.
+                <span style={{ color: theme.accent }}>Hold the stopcock</span> on the burette
+                to run the titrant into the flask, or tap it once for one 0.01 mL step.
               </p>
             )}
 
@@ -644,7 +834,7 @@ export default function TitrationLab({
                   className="font-mono text-[8px] uppercase tracking-[0.16em]"
                   style={{ color: theme.panel.dim }}
                 >
-                  Equivalence
+                  Equivalence (theory)
                 </p>
                 <p
                   className="font-mono text-[19px] font-semibold leading-none tabular-nums"
@@ -737,7 +927,8 @@ export default function TitrationLab({
               style={{ color: theme.panel.muted }}
             >
               pH stays low, then jumps sharply through 7 at the equivalence
-              point — that jump is what the indicator catches.
+              point (strong acid, strong base, 25 °C). The indicator changes
+              colour inside its transition range, just after equivalence.
             </p>
           </div>
 
@@ -761,17 +952,22 @@ export default function TitrationLab({
                 step={titrateInteraction.range.step}
                 value={delivered}
                 aria-valuetext={`${delivered.toFixed(2)} millilitres delivered`}
+                disabled={prepBusy}
                 onChange={(e) => {
+                  if (prepBusyRef.current) return;
                   indicateFlow();
                   onInteract(titrateInteraction, Number(e.target.value));
                 }}
                 onPointerDown={indicateFlow}
-                className="mt-2.5 h-6 w-full cursor-pointer appearance-none rounded-full sm:h-2"
+                className="mt-2.5 h-11 w-full cursor-pointer appearance-none rounded-full touch-pan-y sm:h-2"
                 style={{
                   background: "rgba(190,220,255,0.14)",
                   accentColor: theme.accent,
                 }}
               />
+              <p className="mt-1.5 text-[10px] leading-snug" style={{ color: theme.panel.muted }}>
+                Drops are illustrative. The counter advances in 0.01 mL simulated steps.
+              </p>
               <div className="mt-2 flex items-center justify-between gap-2">
                 <span
                   className="font-mono text-[11px] tabular-nums"
@@ -782,6 +978,7 @@ export default function TitrationLab({
                 <div className="flex gap-2">
                   <button
                     type="button"
+                    aria-label="Add one simulated 0.01 mL increment (a real drop is about 0.05 mL)"
                     onClick={() => {
                       indicateFlow();
                       onInteract(
@@ -798,7 +995,21 @@ export default function TitrationLab({
                       color: theme.panel.text,
                     }}
                   >
-                    + 1 drop
+                    +0.01 mL
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={slowNear}
+                    onClick={() => setSlowNear((v) => !v)}
+                    title="Optional guidance: slows delivery as the reading approaches the endpoint. Turn off for independent work."
+                    className="cursor-pointer rounded-full border px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em]"
+                    style={{
+                      borderColor: theme.panel.border,
+                      color: theme.panel.text,
+                      background: slowNear ? `${theme.accent}22` : "transparent",
+                    }}
+                  >
+                    Guide: slow {slowNear ? "on" : "off"}
                   </button>
                   <button
                     type="button"

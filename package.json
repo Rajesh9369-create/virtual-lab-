@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "verify": "node tests/kit/verify.mjs",
+    "verify:browser": "node tests/kit/verify-browser.mjs",
+    "verify:smoke": "node tests/kit/smoke-five-labs.mjs && node tests/kit/interpret-wording.mjs && node tests/kit/homepage-cards.mjs",
+    "verify:sql": "node tests/sql/run-sql-tests.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.109.0",
@@ -16,6 +20,7 @@
     "tailwind-merge": "3.4.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@tailwindcss/vite": "4.1.17",
     "@types/node": "22.19.17",
     "@types/react": "19.2.7",
@@ -23,7 +28,7 @@
     "@vitejs/plugin-react": "5.1.1",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3",
-    "vite": "7.3.2",
+    "vite": "7.3.8",
     "vite-plugin-singlefile": "2.3.0"
   }
 }

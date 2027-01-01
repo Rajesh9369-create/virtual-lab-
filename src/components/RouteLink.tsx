@@ -37,7 +37,7 @@ export default function RouteLink({
 
   const sizeCls =
     size === "sm"
-      ? "px-5 py-2.5 text-[13px] font-medium"
+      ? "min-h-[44px] px-5 py-2.5 text-[13px] font-medium"
       : "px-8 py-4 text-sm font-semibold";
 
   return (

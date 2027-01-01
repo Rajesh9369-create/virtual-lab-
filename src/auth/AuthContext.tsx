@@ -14,6 +14,7 @@ interface AuthState {
   loading: boolean;
   /** True only when a real, persisted database is connected. */
   isRealDatabase: boolean;
+  backendUnavailable: boolean;
   backendLabel: string;
   backendWarning?: string;
   isAdmin: boolean;
@@ -72,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profile,
     loading,
     isRealDatabase: backendStatus.isRealDatabase,
+    backendUnavailable: backendStatus.kind === "unavailable",
     backendLabel: backendStatus.label,
     backendWarning: backendStatus.warning,
     isAdmin: profile?.role === "ADMIN",
@@ -86,7 +88,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     async signUp(email, password, displayName) {
       const backend = await getBackend();
-      const { userId: id } = await backend.signUp(email, password, displayName);
+      const { userId: id, needsEmailConfirmation } = await backend.signUp(
+        email,
+        password,
+        displayName
+      );
+      // Surface the pending confirmation explicitly. Do not report success
+      // silently while the user has no session.
+      if (needsEmailConfirmation) {
+        throw new Error(
+          "Account created. Check your email to confirm your address, then sign in."
+        );
+      }
       setUserId(id);
       await load(id);
     },

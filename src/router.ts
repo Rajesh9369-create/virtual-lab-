@@ -7,7 +7,8 @@ import { useEffect, useState } from "react";
  * they never hijack navigation.
  */
 export function parseRoute(hash: string): string | null {
-  const raw = hash.replace(/^#/, "");
+  /* A `?ctx=` launch context is not part of the route path. */
+  const raw = hash.replace(/^#/, "").split("?")[0];
   if (raw === "" || raw === "/") return "/";
   if (!raw.startsWith("/")) return null; // in-page anchor, not a route
   const clean = raw.replace(/\/+$/, "");
@@ -15,18 +16,19 @@ export function parseRoute(hash: string): string | null {
 }
 
 export function useRoute() {
-  const [path, setPath] = useState<string>(
-    () => parseRoute(window.location.hash) ?? "/"
-  );
+  const [route, setRoute] = useState<{ path: string; hash: string }>(() => ({
+    path: parseRoute(window.location.hash) ?? "/",
+    hash: window.location.hash,
+  }));
 
   useEffect(() => {
     const onHashChange = () => {
       const next = parseRoute(window.location.hash);
-      if (next !== null) setPath(next);
+      if (next !== null) setRoute({ path: next, hash: window.location.hash });
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  return { path };
+  return { path: route.path, hash: route.hash };
 }

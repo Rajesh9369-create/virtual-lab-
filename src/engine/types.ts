@@ -286,10 +286,13 @@ export interface TitrationModel {
     acidicColour: string;
     basicColour: string;
     note: string;
+    /** Acid dissociation constant of the indicator (educational value). */
+    pKa: number;
+    /** Lower and upper pH limits of the colour transition (educational value). */
+    transitionLow: number;
+    transitionHigh: number;
   };
-  /** mL either side of equivalence still counted as the endpoint. */
-  endpointWindow: number;
-  /** mL delivered by a single drop. */
+  /** mL added by one simulated increment (equals the control resolution). */
   dropVolume: number;
 }
 
@@ -332,9 +335,14 @@ export interface DilutionModel {
   stockConcentration: number;
   stockConcentrationUnit: string;
   targetConcentration: NumericRange;
+  /** Final volume. Only the vessel sizes in `vesselVolumes` are selectable. */
   targetVolume: NumericRange;
-  /** Graduated volume of the volumetric flask, mL. */
-  flaskVolume: number;
+  /** Graduated capacities of the volumetric flasks available, mL. A flask is made up to its own mark. */
+  vesselVolumes: number[];
+  /** Pipette range that delivers the stock aliquot, mL (the equipment as represented). */
+  aliquotRange: NumericRange;
+  /** Stock bottle capacity used to derive the remaining volume, mL. SIMULATION PARAMETER, not from a source. */
+  stockBottleVolume: number;
 }
 
 export type SimulationModel =
@@ -345,7 +353,8 @@ export type SimulationModel =
   | { kind: "doseResponse" }
   | { kind: "pkDynamics" }
   | { kind: "clinicalCase" }
-  | { kind: "clinicalActivity" };
+  | { kind: "clinicalActivity" }
+  | { kind: "beerLambert" };
 
 /* -------------------------------------------------------------- Experiment */
 

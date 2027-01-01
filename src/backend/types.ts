@@ -227,7 +227,11 @@ export interface StudentSummary {
 export interface AuthContract {
   /** Current signed-in user id, or null. */
   getCurrentUserId(): Promise<string | null>;
-  signUp(email: string, password: string, displayName: string): Promise<{ userId: string }>;
+  signUp(
+    email: string,
+    password: string,
+    displayName: string
+  ): Promise<{ userId: string; needsEmailConfirmation?: boolean }>;
   signIn(email: string, password: string): Promise<{ userId: string }>;
   signOut(): Promise<void>;
   onAuthStateChange(cb: (userId: string | null) => void): () => void;

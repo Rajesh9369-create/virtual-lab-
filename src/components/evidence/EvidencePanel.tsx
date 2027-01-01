@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import type { ExperimentTheme } from "../../engine/theme";
 import type { Reference } from "../../data/references";
 import {
@@ -10,6 +10,8 @@ import {
   type SourceConflict,
 } from "../../data/references";
 import { recordEvent } from "../../progress/store";
+import { ProgressScopeContext } from "../../progress/scope";
+import { safeExternalUrl } from "@/utils/safeUrl";
 
 /* ------------------------------------------------------------- Styling */
 
@@ -285,9 +287,9 @@ function ReferenceCard({
         <HierarchyBar sourceType={reference.sourceType} p={p} />
       </div>
 
-      {reference.url ? (
+      {safeExternalUrl(reference.url) ? (
         <a
-          href={reference.url}
+          href={safeExternalUrl(reference.url) ?? undefined}
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => onOpen(reference)}
@@ -323,6 +325,8 @@ export default function EvidencePanel({
   contextLabel?: string;
   label?: string;
 }) {
+  /* Scope comes from the launch context; without one, nothing is recorded. */
+  const scope = useContext(ProgressScopeContext);
   const p = paletteFor(theme);
   const tone: Tone = theme ? "dark" : "light";
 
@@ -347,12 +351,15 @@ export default function EvidencePanel({
             .nextElementSibling as HTMLElement | null;
           el?.removeAttribute("hidden");
           el?.focus();
-          recordEvent({
-            type: "resourceViewed",
-            label: `Opened evidence — ${contextLabel ?? references[0].title}`,
-          });
+          if (scope) {
+            recordEvent({
+              scope,
+              type: "resourceViewed",
+              label: `Opened evidence — ${contextLabel ?? references[0].title}`,
+            });
+          }
         }}
-        className="inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 font-mono text-[8.5px] uppercase tracking-[0.16em] transition-colors duration-300"
+        className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 font-mono text-[8.5px] uppercase tracking-[0.16em] transition-colors duration-300"
         style={{ borderColor: p.border, color: p.muted }}
       >
         <span
@@ -438,7 +445,9 @@ export default function EvidencePanel({
                 reference={r}
                 p={p}
                 onOpen={(ref) =>
+                  scope &&
                   recordEvent({
+                    scope,
                     type: "resourceViewed",
                     label: `Viewed source — ${ref.title}`,
                   })

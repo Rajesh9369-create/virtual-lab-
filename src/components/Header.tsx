@@ -26,7 +26,7 @@ function Wordmark({ onClick }: { onClick: (e: MouseEvent) => void }) {
       href="#/"
       onClick={onClick}
       aria-label="Pharma Virtual Lab — home"
-      className="group flex items-center gap-3"
+      className="group flex min-h-[44px] items-center gap-3"
     >
       <span className="flex h-9 w-9 items-center justify-center rounded-full border border-ink/20 bg-white/60 transition-colors duration-300 group-hover:border-ink/35">
         <span className="h-2.5 w-2.5 rounded-full bg-ember transition-transform duration-500 group-hover:scale-125" />
@@ -96,7 +96,7 @@ export default function Header() {
       <div className="container flex h-[76px] items-center justify-between gap-6">
         <Wordmark onClick={handleWordmark} />
 
-        <nav aria-label="Primary" className="hidden items-center gap-9 md:flex">
+        <nav aria-label="Primary" className="hidden items-center gap-6 lg:flex xl:gap-9">
           {NAV_ITEMS.map((item) => {
             const active = path === item.to;
             return (
@@ -124,7 +124,7 @@ export default function Header() {
         </nav>
 
         <div className="flex items-center gap-3">
-          <span className="hidden md:inline-flex">
+          <span className="hidden lg:inline-flex">
             <RouteLink to="/lab" size="sm" signal>
               Enter Lab
             </RouteLink>
@@ -135,7 +135,7 @@ export default function Header() {
             aria-expanded={open}
             aria-controls="mobile-menu"
             aria-label={open ? "Close menu" : "Open menu"}
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-clay bg-white/60 transition-colors duration-300 hover:bg-white md:hidden"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-clay bg-white/60 transition-colors duration-300 hover:bg-white lg:hidden"
           >
             <span className="relative block h-3 w-[18px]" aria-hidden="true">
               <span
@@ -156,7 +156,7 @@ export default function Header() {
       {open && (
         <div
           id="mobile-menu"
-          className="animate-fade border-t border-clay/80 bg-bone/95 backdrop-blur-xl md:hidden"
+          className="animate-fade border-t border-clay/80 bg-bone/95 backdrop-blur-xl lg:hidden"
         >
           <nav aria-label="Mobile" className="container flex flex-col pb-6 pt-2">
             {NAV_ITEMS.map((item) => {
